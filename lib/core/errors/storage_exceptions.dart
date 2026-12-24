@@ -24,3 +24,17 @@ final class StorageNotFoundException extends StorageException {
 
   final String path;
 }
+
+/// Raised when a storage adapter fails to perform an underlying I/O operation.
+final class StorageIoException extends StorageException {
+  const StorageIoException(this.operation, {this.path, this.cause})
+      : super(
+          'Storage $operation failed'
+          '${path == null ? '' : ' for "$path"'}'
+          '${cause == null ? '' : ': $cause'}',
+        );
+
+  final String operation;
+  final String? path;
+  final Object? cause;
+}

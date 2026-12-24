@@ -1,5 +1,5 @@
 # Suggested Next Actions (Not Authorized)
 
-1. `STORAGE-003` — Dependency review and implementation of an app-private persistent `FileStore` adapter (candidate: `path_provider` for the Android app files directory plus `dart:io` streaming file operations, OR a dependency-free platform channel), with `StoragePath` validation, failure-preservation tests, and dependency admission record/ADR if a package is proposed.
+1. `DOCUMENT-001` — Define the versioned canonical document model v1 core in pure Dart (document identity/metadata, provenance, pages/sections, paragraphs, and text runs with schema version), including JSON serialization/validation and unit tests; no editor UI, import/export engines, or persistence wiring.
 
 This is a suggestion only. No agent may begin it without a separate user instruction.

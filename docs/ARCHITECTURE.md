@@ -36,8 +36,9 @@ Shared packages may be extracted under `packages/` only when justified by reuse 
 - `lib/core/` contains the pure-Dart storage and file-access contract baseline (STORAGE-001): `core/storage/` (`FileStore`, `KeyValueStore`, `StoragePath`), typed `core/errors/storage_exceptions.dart`, and in-memory test doubles under `core/storage/testing/`.
 - `lib/features/settings/` contains the settings feature module: pure-Dart domain model (`AppSettings`, `AppThemeMode`), repository contract and typed errors under `domain/` (SETTINGS-001); the schema-versioned JSON repository over `KeyValueStore` under `data/` (SETTINGS-001); a pure-Dart `SettingsController` under `application/` (SETTINGS-002); and the Material 3 `SettingsPage` under `presentation/` (SETTINGS-002).
 - `lib/platform/storage/shared_preferences_key_value_store.dart` implements `KeyValueStore` over `SharedPreferencesAsync` from the admitted `shared_preferences` plugin (STORAGE-002), lazily constructed on first use; on Android this uses the plugin's DataStore-backed preferences namespace. It is wired as the settings persistence backend by `lib/main.dart`.
+- `lib/platform/storage/file_system_file_store.dart` implements `FileStore` over `dart:io` beneath an app-private root from `path_provider`'s `getApplicationSupportDirectory()` (STORAGE-003; ADR-013). It is not yet wired into `main.dart` because no feature consumes `FileStore` yet.
 - Android platform scaffolding exists under `android/` and is configured to target Android.
-- No document-domain feature modules, engine contracts, concrete document/file persistence adapters, or custom Kotlin platform channels exist yet.
+- No document-domain feature modules, engine contracts, or custom Kotlin platform channels exist yet.
 
 ### Remaining foundation-level gaps (not yet implemented)
 
@@ -46,9 +47,9 @@ These must be addressed by later explicitly authorized tasks, not assumed done:
 1. Navigation is in-shell `StatefulWidget` index state with `IndexedStack` (compact `NavigationBar` / expanded `NavigationRail`); no router, deep-linking, or per-destination navigation stacks exist yet.
 2. No app-wide state-management, dependency-injection, or error-reporting framework/convention has been chosen. SETTINGS-002 uses a minimal pure-Dart `SettingsController` with listeners, constructor injection of `SettingsRepository` into `NexorApp`, and typed error states scoped to settings.
 3. No canonical document model, schema versioning, or migration layer exists yet.
-4. Storage and file-access interfaces exist (STORAGE-001), settings persistence is implemented over `KeyValueStore` (SETTINGS-001), a persistent preferences-backed `KeyValueStore` adapter is implemented and wired into the app root (STORAGE-002, SETTINGS-002), and the settings screen is wired with explicit loading/error/reset states (SETTINGS-002); there is still no concrete persistent document database/file-access adapter, and no secure-storage, background-task, or AI-provider contracts exist yet.
+4. Storage and file-access interfaces exist (STORAGE-001), settings persistence is implemented over `KeyValueStore` (SETTINGS-001), persistent `KeyValueStore` and app-private `FileStore` adapters are implemented (STORAGE-002, STORAGE-003), the key/value adapter and settings screen are wired into the app root (SETTINGS-002), and the file adapter is available for future consumers; there is still no document database adapter, Storage Access Framework import/export, backup/restore, secure-storage adapter, or background-task/AI-provider contract yet.
 5. Only the settings feature has application, domain, data, and presentation slices (`lib/features/settings/`); all other features remain unimplemented. Each feature should establish `presentation/`, `application/`, `domain/`, and `data/` only as needed.
-6. Native Kotlin integration should be mediated through stable Dart contracts under `lib/platform/` when the first justified platform feature is authorized (custom Kotlin has not been added yet; `lib/platform/storage/` currently holds a Dart adapter over the `shared_preferences` plugin).
+6. Native Kotlin integration should be mediated through stable Dart contracts under `lib/platform/` when the first justified platform feature is authorized (custom Kotlin has not been added yet; `lib/platform/storage/` holds Dart adapters over the `shared_preferences` and `path_provider` plugins).
 7. Custom Rich Text Editor, extraction/OCR, scanner, translator, and AI capabilities are intentionally unimplemented; the planned layer boundaries above are compatible with them, but no architecture is proven by code yet.
 
 ## Layer responsibilities
@@ -78,14 +79,22 @@ Use local database and app-managed files initially. Define interfaces so a futur
 - `lib/core/storage/key_value_store.dart`: asynchronous string key/value contract for settings and small metadata (JSON/typed encoding is the caller's responsibility). Secrets are explicitly out of scope for this store.
 - `lib/core/storage/file_store.dart`: app-managed binary storage with chunked `Stream<List<int>>` reads/writes, existence checks, deletion, immediate-child listing, and `readBytes`/`writeBytes` convenience extensions. Implementations create missing parents, replace existing files, and preserve previous content when a write stream fails.
 - `lib/core/storage/storage_path.dart`: validated relative forward-slash `StoragePath` value object rejecting absolute paths, traversal, backslashes, and empty/NUL segments.
-- `lib/core/errors/storage_exceptions.dart`: typed `StorageException` hierarchy (`InvalidStoragePathException`, `StorageNotFoundException`).
-- `lib/core/storage/testing/`: `InMemoryFileStore` and `InMemoryKeyValueStore` test doubles. `shared_preferences` is admitted for the preferences-backed `KeyValueStore` adapter (ADR-011); no database or SAF/file-access package has been adopted yet.
+- `lib/core/errors/storage_exceptions.dart`: typed `StorageException` hierarchy (`InvalidStoragePathException`, `StorageNotFoundException`, and `StorageIoException` for underlying adapter I/O failures added by STORAGE-003).
+- `lib/core/storage/testing/`: `InMemoryFileStore` and `InMemoryKeyValueStore` test doubles. `shared_preferences` is admitted for the preferences-backed `KeyValueStore` adapter (ADR-011) and `path_provider` for the app-private `FileStore` adapter (ADR-013); no database, SAF, or user-facing file-access package has been adopted yet.
 
 ### Persistent key/value adapter (STORAGE-002)
 
 - `lib/platform/storage/shared_preferences_key_value_store.dart`: `SharedPreferencesKeyValueStore implements KeyValueStore` over `SharedPreferencesAsync` from `shared_preferences ^2.5.6` (Flutter Authors, BSD-3-Clause). On Android, `shared_preferences_android 2.5.5` uses an AndroidX DataStore preferences namespace.
 - `read`/`write`/`delete`/`keys` map to `getString`/`setString`/`remove`/`getKeys`; `clear` removes only the keys reported by `getKeys` via an explicit allow-list, following the plugin's recommendation to avoid wiping unrelated preferences.
 - Values are local, app-private, and not encrypted; secrets remain out of scope. The adapter is plain Dart over the plugin and uses no custom Kotlin code. Tests use `InMemorySharedPreferencesAsync` from the declared dev dependency `shared_preferences_platform_interface ^2.4.2`.
+
+### App-private file-system adapter (STORAGE-003)
+
+- `lib/platform/storage/file_system_file_store.dart`: `FileSystemFileStore implements FileStore` over `dart:io`, rooted at `getApplicationSupportDirectory()` from `path_provider ^2.1.6` (ADR-013; on Android this is `Context.getFilesDir()`, app-private and non-user-visible). The root is resolved lazily, cached only after success, and injectable via `RootDirectoryResolver` for tests.
+- `StoragePath` segments are joined under the root using `Platform.pathSeparator`. Type checks and listings use `followLinks: false` and only regular files are treated as stored entries.
+- Writes create missing parents, stream chunks into a unique temporary file under `<root>/.nexor-tmp/`, flush/close, then rename over the target. On an input-stream or filesystem failure the temporary file is removed and the previous target file remains intact. `.nexor-tmp` is an internal staging directory and must not hold user data; crash leftovers stay outside user directories.
+- `read`/`delete` throw `StorageNotFoundException` for missing or non-file paths. `list` returns sorted immediate regular-file names only and returns an empty list for missing or non-directory paths. Underlying `FileSystemException`s and root-resolution failures are wrapped in `StorageIoException`; input-stream errors are rethrown unchanged after cleanup.
+- The adapter is app-private but unencrypted (secrets out of scope) and is not yet wired into `NexorApp`/`main.dart`; no feature consumes `FileStore` yet. Android Storage Access Framework import/export remains unimplemented.
 
 ### Settings persistence baseline (SETTINGS-001)
 

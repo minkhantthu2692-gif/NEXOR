@@ -2,11 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:universal_document_studio/app/app.dart';
 import 'package:universal_document_studio/app/shell/app_shell.dart';
+import 'package:universal_document_studio/core/storage/testing/in_memory_key_value_store.dart';
 import 'package:universal_document_studio/design_system/design_system.dart';
+import 'package:universal_document_studio/features/settings/data/key_value_settings_repository.dart';
 
 void main() {
   Future<void> pumpShell(WidgetTester tester) async {
-    await tester.pumpWidget(const NexorApp());
+    await tester.pumpWidget(
+      NexorApp(
+        settingsRepository: KeyValueSettingsRepository(
+          InMemoryKeyValueStore(),
+        ),
+      ),
+    );
   }
 
   Future<void> setSurfaceSize(WidgetTester tester, Size size) async {
@@ -65,10 +73,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    expect(
-      find.textContaining('Theme, storage, and AI settings will be added'),
-      findsOneWidget,
-    );
+    expect(find.text('Appearance'), findsOneWidget);
+    expect(find.text('Theme'), findsOneWidget);
+    expect(find.text('Haptic feedback'), findsOneWidget);
 
     await tester.tap(find.text('Home'));
     await tester.pump();

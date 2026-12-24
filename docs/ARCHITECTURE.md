@@ -31,30 +31,30 @@ Shared packages may be extracted under `packages/` only when justified by reuse 
 ## Current implementation status
 
 - `lib/design_system/` is populated with centralized Material 3 tokens and `NexorTheme` (THEME-001): color seed/schemes, spacing, radii, motion, typography, and component themes.
-- `lib/app/` contains the app root `NexorApp` (`app.dart`) and the adaptive Material 3 shell (APP-001, APP-002): `shell/app_shell.dart` (`AppShell`, `AppDestination`; `NavigationBar` below 600px, `NavigationRail` at 600px and wider), `shell/home_page.dart`, and `shell/placeholder_page.dart`.
-- `lib/main.dart` is a thin bootstrap that calls `runApp(const NexorApp())`.
+- `lib/app/` contains the app root `NexorApp` (`app.dart`) and the adaptive Material 3 shell (APP-001, APP-002, SETTINGS-002): `shell/app_shell.dart` (`AppShell`, `AppDestination`; `NavigationBar` below 600px, `NavigationRail` at 600px and wider), `shell/home_page.dart`, and `shell/placeholder_page.dart`. `NexorApp` is a `StatefulWidget` that requires a `SettingsRepository`, creates and disposes a `SettingsController`, loads settings on startup, and maps the persisted `AppThemeMode` to `MaterialApp.themeMode`.
+- `lib/main.dart` is a small composition root that builds `KeyValueSettingsRepository(SharedPreferencesKeyValueStore())` and passes it to `NexorApp`.
 - `lib/core/` contains the pure-Dart storage and file-access contract baseline (STORAGE-001): `core/storage/` (`FileStore`, `KeyValueStore`, `StoragePath`), typed `core/errors/storage_exceptions.dart`, and in-memory test doubles under `core/storage/testing/`.
-- `lib/features/settings/` contains the first feature module slice (SETTINGS-001): pure-Dart domain model (`AppSettings`, `AppThemeMode`), repository contract and typed errors under `domain/`, and the schema-versioned JSON repository implementation over `KeyValueStore` under `data/`. No settings UI or application layer exists yet.
-- `lib/platform/storage/shared_preferences_key_value_store.dart` implements `KeyValueStore` over `SharedPreferencesAsync` from the admitted `shared_preferences` plugin (STORAGE-002); on Android this uses the plugin's DataStore-backed preferences namespace. The app root does not yet construct or wire this adapter.
+- `lib/features/settings/` contains the settings feature module: pure-Dart domain model (`AppSettings`, `AppThemeMode`), repository contract and typed errors under `domain/` (SETTINGS-001); the schema-versioned JSON repository over `KeyValueStore` under `data/` (SETTINGS-001); a pure-Dart `SettingsController` under `application/` (SETTINGS-002); and the Material 3 `SettingsPage` under `presentation/` (SETTINGS-002).
+- `lib/platform/storage/shared_preferences_key_value_store.dart` implements `KeyValueStore` over `SharedPreferencesAsync` from the admitted `shared_preferences` plugin (STORAGE-002), lazily constructed on first use; on Android this uses the plugin's DataStore-backed preferences namespace. It is wired as the settings persistence backend by `lib/main.dart`.
 - Android platform scaffolding exists under `android/` and is configured to target Android.
-- No document-domain feature modules, engine contracts, concrete document/file persistence adapters, settings UI, or custom Kotlin platform channels exist yet.
+- No document-domain feature modules, engine contracts, concrete document/file persistence adapters, or custom Kotlin platform channels exist yet.
 
 ### Remaining foundation-level gaps (not yet implemented)
 
 These must be addressed by later explicitly authorized tasks, not assumed done:
 
 1. Navigation is in-shell `StatefulWidget` index state with `IndexedStack` (compact `NavigationBar` / expanded `NavigationRail`); no router, deep-linking, or per-destination navigation stacks exist yet.
-2. State management, dependency injection/composition root, and error reporting conventions are not yet chosen or adopted.
+2. No app-wide state-management, dependency-injection, or error-reporting framework/convention has been chosen. SETTINGS-002 uses a minimal pure-Dart `SettingsController` with listeners, constructor injection of `SettingsRepository` into `NexorApp`, and typed error states scoped to settings.
 3. No canonical document model, schema versioning, or migration layer exists yet.
-4. Storage and file-access interfaces exist (STORAGE-001), settings persistence is implemented over `KeyValueStore` (SETTINGS-001), and a persistent preferences-backed `KeyValueStore` adapter is implemented (STORAGE-002), but there is no concrete persistent document database/file-access adapter yet, and no secure-storage, background-task, or AI-provider contracts exist yet.
-5. Only the settings feature has domain/data slices (`lib/features/settings/`); application and presentation layers, settings UI, and app-root wiring of persisted settings do not exist yet. Each feature should establish `presentation/`, `application/`, `domain/`, and `data/` only as needed.
+4. Storage and file-access interfaces exist (STORAGE-001), settings persistence is implemented over `KeyValueStore` (SETTINGS-001), a persistent preferences-backed `KeyValueStore` adapter is implemented and wired into the app root (STORAGE-002, SETTINGS-002), and the settings screen is wired with explicit loading/error/reset states (SETTINGS-002); there is still no concrete persistent document database/file-access adapter, and no secure-storage, background-task, or AI-provider contracts exist yet.
+5. Only the settings feature has application, domain, data, and presentation slices (`lib/features/settings/`); all other features remain unimplemented. Each feature should establish `presentation/`, `application/`, `domain/`, and `data/` only as needed.
 6. Native Kotlin integration should be mediated through stable Dart contracts under `lib/platform/` when the first justified platform feature is authorized (custom Kotlin has not been added yet; `lib/platform/storage/` currently holds a Dart adapter over the `shared_preferences` plugin).
 7. Custom Rich Text Editor, extraction/OCR, scanner, translator, and AI capabilities are intentionally unimplemented; the planned layer boundaries above are compatible with them, but no architecture is proven by code yet.
 
 ## Layer responsibilities
 
 - Presentation: Flutter widgets, view models/providers, navigation.
-- Application: use cases and orchestration.
+- Application: use cases, controllers, and orchestration; keep controllers free of Flutter/widget imports where practical.
 - Domain: entities, value objects, business rules, repository/engine contracts.
 - Data: local persistence, file adapters, provider adapters, repository implementations.
 - Platform: Kotlin/Android integration behind stable Dart contracts.
@@ -90,8 +90,14 @@ Use local database and app-managed files initially. Define interfaces so a futur
 ### Settings persistence baseline (SETTINGS-001)
 
 - `lib/features/settings/domain/app_settings.dart`: pure-Dart immutable `AppSettings` value object with `AppThemeMode` (`system`, `light`, `dark`), defaults (`themeMode: system`, `dynamicColorEnabled: false`, `hapticsEnabled: true`, `animationsEnabled: true`), `copyWith`, and value equality.
-- `lib/features/settings/domain/settings_repository.dart`: `SettingsRepository` contract (`load`, `save`). Typed failures live in `domain/settings_exceptions.dart` (`InvalidSettingsException`, `UnsupportedSettingsSchemaException`).
-- `lib/features/settings/data/key_value_settings_repository.dart`: stores one schema-versioned JSON object (current version `1`) under key `app.settings` in a `KeyValueStore`. Missing key returns defaults; missing fields in a supported schema fall back to defaults; malformed JSON, wrong field types, or unsupported schema versions throw typed errors instead of being silently overwritten. Secrets remain out of scope for this store. `SharedPreferencesKeyValueStore` (STORAGE-002) provides the current persistent `KeyValueStore` adapter; runtime wiring to the app root is not implemented yet.
+- `lib/features/settings/domain/settings_repository.dart`: `SettingsRepository` contract (`load`, `save`). Typed failures live in `domain/settings_exceptions.dart` (`InvalidSettingsException`, `UnsupportedSettingsSchemaException`, and `SettingsOperationException` for unexpected load/save failures wrapped by the controller).
+- `lib/features/settings/data/key_value_settings_repository.dart`: stores one schema-versioned JSON object (current version `1`) under key `app.settings` in a `KeyValueStore`. Missing key returns defaults; missing fields in a supported schema fall back to defaults; malformed JSON, wrong field types, or unsupported schema versions throw typed errors instead of being silently overwritten. Secrets remain out of scope for this store. `SharedPreferencesKeyValueStore` (STORAGE-002) provides the persistent `KeyValueStore` adapter; `lib/main.dart` composes it into this repository for `NexorApp`.
+
+### Settings application and UI (SETTINGS-002)
+
+- `lib/features/settings/application/settings_controller.dart`: pure-Dart `SettingsController` with `SettingsStatus` (`loading`, `ready`, `error`), listener add/remove, typed `loadError`/`saveError`, and an `isSaving` guard. `load` maps repository failures into error state; update methods save optimistically and revert on failure; `resetToDefaults()` explicitly saves defaults to recover from a load error. Unexpected failures become `SettingsOperationException`.
+- `lib/features/settings/presentation/settings_page.dart`: Material 3 Settings screen rendered in the shell's Settings destination. Shows a loading state, an explicit load-error card with Retry and Reset to defaults (Reset replaces newer/corrupt data after the user invokes it), and otherwise the Appearance section (theme-mode `SegmentedButton` for System/Light/Dark, plus a disabled, value-false Dynamic color placeholder marked not yet available) and Feedback & motion switches for Haptic feedback and Animations. Save failures show an inline error banner and revert the last change; failure while resetting is shown on the error card.
+- `NexorApp` applies the persisted theme mode to `MaterialApp` and owns the controller lifetime. Haptic feedback and animation toggles are persisted preferences; they are not yet enforced globally by platform/navigation behavior. Dynamic color remains disabled until platform wallpaper-color support is implemented.
 
 ## Background execution
 

@@ -9,9 +9,9 @@ import '../../core/storage/key_value_store.dart';
 /// This store owns that preference namespace; [clear] removes all keys visible
 /// to it. Do not store secrets here; use a Keystore-backed adapter instead.
 final class SharedPreferencesKeyValueStore implements KeyValueStore {
-  SharedPreferencesKeyValueStore() : _preferences = SharedPreferencesAsync();
+  SharedPreferencesKeyValueStore();
 
-  final SharedPreferencesAsync _preferences;
+  late final SharedPreferencesAsync _preferences = SharedPreferencesAsync();
 
   @override
   Future<String?> read(String key) => _preferences.getString(key);

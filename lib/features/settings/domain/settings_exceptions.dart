@@ -15,6 +15,12 @@ final class InvalidSettingsException extends SettingsException {
   final String reason;
 }
 
+/// Raised when settings cannot be loaded or saved for a reason not represented
+/// by a more specific settings error, such as an unexpected storage failure.
+final class SettingsOperationException extends SettingsException {
+  const SettingsOperationException(super.message);
+}
+
 /// Raised when stored settings use a schema version this build cannot read.
 final class UnsupportedSettingsSchemaException extends SettingsException {
   const UnsupportedSettingsSchemaException({

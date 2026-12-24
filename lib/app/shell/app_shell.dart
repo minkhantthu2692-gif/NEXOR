@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../design_system/design_system.dart';
+import '../../features/settings/application/settings_controller.dart';
+import '../../features/settings/presentation/settings_page.dart';
 import 'home_page.dart';
 import 'placeholder_page.dart';
 
@@ -44,7 +46,9 @@ enum AppDestination {
 }
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key});
+  const AppShell({super.key, required this.settingsController});
+
+  final SettingsController settingsController;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -52,25 +56,6 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   AppDestination _selectedDestination = AppDestination.home;
-
-  static const List<Widget> _pages = [
-    HomePage(),
-    PlaceholderPage(
-      icon: Icons.folder_outlined,
-      message: 'Projects will appear here once document features '
-          'are authorized and implemented.',
-    ),
-    PlaceholderPage(
-      icon: Icons.document_scanner_outlined,
-      message: 'Document and QR scanning will be added in a later '
-          'authorized task.',
-    ),
-    PlaceholderPage(
-      icon: Icons.settings_outlined,
-      message: 'Theme, storage, and AI settings will be added in '
-          'later authorized tasks.',
-    ),
-  ];
 
   void _selectDestination(int index) {
     setState(() {
@@ -95,7 +80,20 @@ class _AppShellState extends State<AppShell> {
   Widget _buildBody() {
     return IndexedStack(
       index: _selectedDestination.index,
-      children: _pages,
+      children: [
+        const HomePage(),
+        const PlaceholderPage(
+          icon: Icons.folder_outlined,
+          message: 'Projects will appear here once document features '
+              'are authorized and implemented.',
+        ),
+        const PlaceholderPage(
+          icon: Icons.document_scanner_outlined,
+          message: 'Document and QR scanning will be added in a later '
+              'authorized task.',
+        ),
+        SettingsPage(controller: widget.settingsController),
+      ],
     );
   }
 

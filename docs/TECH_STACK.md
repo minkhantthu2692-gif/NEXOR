@@ -15,7 +15,8 @@ Initial minimal scaffold deliberately avoids committing to large third-party dep
 - No state-management, routing, database, secure-storage, background, or AI package has been admitted yet beyond the preferences plugin.
 - Design system: centralized Material 3 tokens and theme in `lib/design_system/` (`NexorTheme`, `NexorColors`, `NexorTypography`, spacing/radii/motion/breakpoint tokens), delivered by `THEME-001` and `APP-002`.
 - Storage/file-access contracts: pure-Dart `FileStore`, `KeyValueStore`, `StoragePath`, typed `StorageException`s and in-memory test doubles in `lib/core/` (STORAGE-001). No document database or SAF/file-access package has been adopted yet.
-- Settings persistence baseline: typed `AppSettings` domain model and `KeyValueSettingsRepository` storing schema-versioned JSON over `KeyValueStore` in `lib/features/settings/` (SETTINGS-001). `SharedPreferencesKeyValueStore` implements `KeyValueStore` over `SharedPreferencesAsync` in `lib/platform/storage/` (STORAGE-002); no settings UI or app-root wiring yet.
+- Settings persistence baseline: typed `AppSettings` domain model and `KeyValueSettingsRepository` storing schema-versioned JSON over `KeyValueStore` in `lib/features/settings/` (SETTINGS-001). `SharedPreferencesKeyValueStore` implements `KeyValueStore` over `SharedPreferencesAsync` in `lib/platform/storage/` (STORAGE-002).
+- Settings application/UI: pure-Dart `SettingsController` (listeners, loading/ready/error states, optimistic saves with revert, explicit reset-to-defaults recovery) and Material 3 `SettingsPage` (theme-mode selector applied globally through `NexorApp`; disabled Dynamic color placeholder; persisted haptic/animation preferences not yet enforced) delivered by SETTINGS-002 using manual constructor wiring from `lib/main.dart`; no state-management/DI package added.
 - CI: GitHub Actions workflow `.github/workflows/ci.yml` (Flutter 3.47.8) runs pub get, format check, analyze, and test on push/PR to `main` and manual dispatch; remote run status has not been verified from this environment.
 
 | Area | Baseline direction |
@@ -23,7 +24,7 @@ Initial minimal scaffold deliberately avoids committing to large third-party dep
 | UI / app | Flutter stable, Dart |
 | Native Android | Kotlin when platform integration is required |
 | UI system | Flutter Material 3, custom Material Expressive-aligned design system |
-| State | Evaluate Riverpod or equivalent (not yet adopted) |
+| State | Evaluate Riverpod or equivalent (not yet adopted; SETTINGS-002 uses a minimal pure-Dart settings controller) |
 | Routing | Evaluate go_router or equivalent (not yet adopted; APP-001 uses in-shell `IndexedStack` state only) |
 | Database | SQLite with a typed Dart layer such as Drift, after review (not yet adopted) |
 | Secure secrets | Android Keystore-backed secure storage adapter |

@@ -13,7 +13,8 @@ Initial minimal scaffold deliberately avoids committing to large third-party dep
 - Runtime dependencies: Flutter SDK only. Dev dependencies: `flutter_test`, `flutter_lints ^5.0.0`.
 - `compileSdk`, `minSdk`, and `targetSdk` use Flutter defaults via the Flutter Gradle plugin.
 - No state-management, routing, database, secure-storage, background, or AI package has been admitted yet.
-- Design system: centralized Material 3 tokens and theme in `lib/design_system/` (`NexorTheme`, `NexorColors`, `NexorTypography`, spacing/radii/motion tokens), delivered by `THEME-001`.
+- Design system: centralized Material 3 tokens and theme in `lib/design_system/` (`NexorTheme`, `NexorColors`, `NexorTypography`, spacing/radii/motion/breakpoint tokens), delivered by `THEME-001` and `APP-002`.
+- Storage/file-access contracts: pure-Dart `FileStore`, `KeyValueStore`, `StoragePath`, typed `StorageException`s and in-memory test doubles in `lib/core/` (STORAGE-001). No database, preferences, or SAF package has been adopted yet.
 - CI: GitHub Actions workflow `.github/workflows/ci.yml` (Flutter 3.47.8) runs pub get, format check, analyze, and test on push/PR to `main` and manual dispatch; it has not yet run remotely.
 
 | Area | Baseline direction |

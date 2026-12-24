@@ -8,10 +8,11 @@ The centralized design system lives in `lib/design_system/` and is exported thro
 - `tokens/nexor_spacing.dart`: spacing scale `xxs` (2) through `huge` (48).
 - `tokens/nexor_radii.dart`: radius scale `extraSmall` (4), `small` (8), `medium` (12), `large` (16), `extraLarge` (28), `full` (999).
 - `tokens/nexor_motion.dart`: fast/medium/slow durations and Material 3 Expressive easing curves (`Curves.easeInOutCubicEmphasized`).
+- `tokens/nexor_breakpoints.dart`: window-size breakpoint token (`compactMaxWidth = 600`) and `isCompact(width)` helper.
 - `theme/nexor_typography.dart`: Material 3 2021 typography resolved for the active color scheme brightness.
 - `theme/nexor_theme.dart`: `NexorTheme.light()` and `NexorTheme.dark()` returning configured Material 3 `ThemeData` with app bar, card, chip, dialog, filled button, navigation bar, input decoration, snack bar, tooltip, divider, progress indicator, and text selection themes.
 
-`lib/app/app.dart` (`NexorApp`) wires `NexorTheme.light()` / `NexorTheme.dark()` with `ThemeMode.system`. The minimal app shell in `lib/app/shell/` consumes the theme and `NexorSpacing` tokens for its `NavigationBar`, app bar, and placeholder pages.
+`lib/app/app.dart` (`NexorApp`) wires `NexorTheme.light()` / `NexorTheme.dark()` with `ThemeMode.system`. The app shell in `lib/app/shell/` consumes the theme, `NexorSpacing`, and `NexorBreakpoints`: compact widths (< 600) use a bottom `NavigationBar`, while wider layouts use a Material 3 `NavigationRail` alongside a vertical divider.
 
 Not yet implemented (deferred): dynamic wallpaper color, custom font families, custom brand iconography, full Material Expressive component variants beyond SDK defaults, and app shell navigation. Tests live in `test/design_system/nexor_theme_test.dart`.
 

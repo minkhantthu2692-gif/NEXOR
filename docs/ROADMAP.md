@@ -5,8 +5,9 @@ Phases are planning groups, not authorization to execute. Each implementation ta
 0. Repository and Flutter foundation; agent workflow; CI and quality gates.
    - Status: foundation validated by `FOUNDATION-001` (Git remote, Flutter/Android scaffold, NEXOR app identity, layer skeleton, quality gates run locally). CI configured by `FOUNDATION-002` (`.github/workflows/ci.yml`); remote CI run pending first authorized push.
 1. App shell, design tokens, Material theme foundation.
-   - Status: design-token and Material 3 theme foundation delivered by `THEME-001` (`lib/design_system/`); minimal Material 3 app shell and destination navigation delivered by `APP-001` (`lib/app/`). Adaptive layout, dynamic color, custom fonts, and product screens remain deferred.
+   - Status: design-token and Material 3 theme foundation delivered by `THEME-001` (`lib/design_system/`); Material 3 app shell and destination navigation delivered by `APP-001` (`lib/app/`); adaptive `NavigationBar`/`NavigationRail` layout delivered by `APP-002`. Dynamic color, custom fonts, and product screens remain deferred.
 2. Local storage, file access, settings persistence, backup foundations.
+   - Status: storage and file-access contracts plus in-memory test doubles delivered by `STORAGE-001` (no packages adopted). Concrete persistent adapters, settings persistence, backup, and restore remain.
 3. Canonical document model and import/export contracts.
 4. Reader and document navigation.
 5. Extraction and OCR pipeline.

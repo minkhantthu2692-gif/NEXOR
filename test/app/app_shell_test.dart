@@ -2,14 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:universal_document_studio/app/app.dart';
 import 'package:universal_document_studio/app/shell/app_shell.dart';
+import 'package:universal_document_studio/design_system/design_system.dart';
 
 void main() {
   Future<void> pumpShell(WidgetTester tester) async {
     await tester.pumpWidget(const NexorApp());
   }
 
+  Future<void> setSurfaceSize(WidgetTester tester, Size size) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+  }
+
   testWidgets('app shell starts on the home destination', (tester) async {
-    await tester.pumpWidget(const NexorApp());
+    await setSurfaceSize(tester, const Size(480, 800));
+    await pumpShell(tester);
 
     final navigationBar = tester.widget<NavigationBar>(
       find.byType(NavigationBar),
@@ -26,6 +35,7 @@ void main() {
   testWidgets('selecting destinations updates the shell content', (
     tester,
   ) async {
+    await setSurfaceSize(tester, const Size(480, 800));
     await pumpShell(tester);
 
     await tester.tap(find.text('Projects'));
@@ -66,5 +76,72 @@ void main() {
 
     expect(find.text('Your document workspace'), findsOneWidget);
     expect(find.byTooltip('Search'), findsOneWidget);
+  });
+
+  testWidgets('compact widths use bottom NavigationBar only', (tester) async {
+    await setSurfaceSize(tester, const Size(480, 800));
+    await pumpShell(tester);
+
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.byType(VerticalDivider), findsNothing);
+  });
+
+  testWidgets('expanded widths use NavigationRail only', (tester) async {
+    await setSurfaceSize(tester, const Size(1000, 800));
+    await pumpShell(tester);
+
+    final navigationRail = tester.widget<NavigationRail>(
+      find.byType(NavigationRail),
+    );
+
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byType(VerticalDivider), findsOneWidget);
+    expect(navigationRail.selectedIndex, AppDestination.home.index);
+    expect(
+      navigationRail.destinations,
+      hasLength(AppDestination.values.length),
+    );
+    expect(find.text('Your document workspace'), findsOneWidget);
+  });
+
+  testWidgets('NavigationRail switches destinations on expanded widths', (
+    tester,
+  ) async {
+    await setSurfaceSize(tester, const Size(1000, 800));
+    await pumpShell(tester);
+
+    final rail = find.byType(NavigationRail);
+
+    await tester.tap(
+      find.descendant(of: rail, matching: find.text('Scanner')).first,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(
+      tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex,
+      AppDestination.scanner.index,
+    );
+    expect(
+      find.textContaining('Document and QR scanning will be added'),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Search'), findsNothing);
+
+    await tester.tap(
+      find.descendant(of: rail, matching: find.text('Home')).first,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('Your document workspace'), findsOneWidget);
+  });
+
+  test('breakpoint classifies compact widths below 600', () {
+    expect(NexorBreakpoints.isCompact(599), isTrue);
+    expect(NexorBreakpoints.isCompact(600), isFalse);
+    expect(NexorBreakpoints.isCompact(1000), isFalse);
   });
 }

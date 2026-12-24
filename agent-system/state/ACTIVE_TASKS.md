@@ -1,3 +1,3 @@
 # Active Tasks
 
-None. `APP-001` is completed; no task is in progress.
+None. `STORAGE-001` is completed; no task is in progress.

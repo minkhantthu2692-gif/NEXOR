@@ -1,8 +1,9 @@
 # Current Phase
 
 Phase 0 — Repository and Flutter foundation: complete (`FOUNDATION-001`, `FOUNDATION-002`).
-Phase 1 — App shell, design tokens, Material theme foundation: in progress.
+Phase 1 — App shell, design tokens, Material theme foundation: core delivered (`THEME-001`, `APP-001`, `APP-002`).
+Phase 2 — Local storage, file access, settings persistence, backup foundations: started (`STORAGE-001`).
 
-Status: `THEME-001` delivered the centralized Material 3 design-token and theme foundation (`lib/design_system/`); `APP-001` delivered the application root (`lib/app/app.dart`) and minimal Material 3 navigation shell (`lib/app/shell/`). Adaptive layout, dynamic color, custom fonts, and product screens remain deferred. No task is currently in progress.
+Status: `STORAGE-001` delivered pure-Dart storage and file-access contracts (`FileStore`, `KeyValueStore`, `StoragePath`, typed errors) plus in-memory test doubles under `lib/core/`. No persistent adapter, settings persistence, backup/restore, or package adoption exists yet. No task is currently in progress.
 
-All further work must be explicitly authorized by the user. CI has not yet run on GitHub because no commit/push has been authorized.
+APP-002 and STORAGE-001 work is uncommitted. All further work must be explicitly authorized by the user.

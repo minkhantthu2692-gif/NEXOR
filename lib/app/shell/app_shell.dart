@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../design_system/design_system.dart';
 import 'home_page.dart';
 import 'placeholder_page.dart';
 
@@ -52,48 +53,59 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   AppDestination _selectedDestination = AppDestination.home;
 
-  @override
-  Widget build(BuildContext context) {
+  static const List<Widget> _pages = [
+    HomePage(),
+    PlaceholderPage(
+      icon: Icons.folder_outlined,
+      message: 'Projects will appear here once document features '
+          'are authorized and implemented.',
+    ),
+    PlaceholderPage(
+      icon: Icons.document_scanner_outlined,
+      message: 'Document and QR scanning will be added in a later '
+          'authorized task.',
+    ),
+    PlaceholderPage(
+      icon: Icons.settings_outlined,
+      message: 'Theme, storage, and AI settings will be added in '
+          'later authorized tasks.',
+    ),
+  ];
+
+  void _selectDestination(int index) {
+    setState(() {
+      _selectedDestination = AppDestination.values[index];
+    });
+  }
+
+  PreferredSizeWidget _buildAppBar() {
+    return AppBar(
+      title: Text(_selectedDestination.title),
+      actions: [
+        if (_selectedDestination == AppDestination.home)
+          IconButton(
+            tooltip: 'Search',
+            onPressed: () {},
+            icon: const Icon(Icons.search),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildBody() {
+    return IndexedStack(
+      index: _selectedDestination.index,
+      children: _pages,
+    );
+  }
+
+  Widget _buildCompactLayout() {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_selectedDestination.title),
-        actions: [
-          if (_selectedDestination == AppDestination.home)
-            IconButton(
-              tooltip: 'Search',
-              onPressed: () {},
-              icon: const Icon(Icons.search),
-            ),
-        ],
-      ),
-      body: IndexedStack(
-        index: _selectedDestination.index,
-        children: const [
-          HomePage(),
-          PlaceholderPage(
-            icon: Icons.folder_outlined,
-            message: 'Projects will appear here once document features '
-                'are authorized and implemented.',
-          ),
-          PlaceholderPage(
-            icon: Icons.document_scanner_outlined,
-            message: 'Document and QR scanning will be added in a later '
-                'authorized task.',
-          ),
-          PlaceholderPage(
-            icon: Icons.settings_outlined,
-            message: 'Theme, storage, and AI settings will be added in '
-                'later authorized tasks.',
-          ),
-        ],
-      ),
+      appBar: _buildAppBar(),
+      body: _buildBody(),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedDestination.index,
-        onDestinationSelected: (index) {
-          setState(() {
-            _selectedDestination = AppDestination.values[index];
-          });
-        },
+        onDestinationSelected: _selectDestination,
         destinations: [
           for (final destination in AppDestination.values)
             NavigationDestination(
@@ -103,6 +115,46 @@ class _AppShellState extends State<AppShell> {
             ),
         ],
       ),
+    );
+  }
+
+  Widget _buildExpandedLayout() {
+    return Scaffold(
+      appBar: _buildAppBar(),
+      body: Row(
+        children: [
+          SafeArea(
+            top: false,
+            child: NavigationRail(
+              selectedIndex: _selectedDestination.index,
+              onDestinationSelected: _selectDestination,
+              labelType: NavigationRailLabelType.all,
+              destinations: [
+                for (final destination in AppDestination.values)
+                  NavigationRailDestination(
+                    icon: Icon(destination.icon),
+                    selectedIcon: Icon(destination.selectedIcon),
+                    label: Text(destination.label),
+                  ),
+              ],
+            ),
+          ),
+          const VerticalDivider(width: 1),
+          Expanded(child: _buildBody()),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (NexorBreakpoints.isCompact(constraints.maxWidth)) {
+          return _buildCompactLayout();
+        }
+        return _buildExpandedLayout();
+      },
     );
   }
 }

@@ -35,10 +35,11 @@ Shared packages may be extracted under `packages/` only when justified by reuse 
 - `lib/main.dart` is a small composition root that builds `KeyValueSettingsRepository(SharedPreferencesKeyValueStore())` and passes it to `NexorApp`.
 - `lib/core/` contains the pure-Dart storage and file-access contract baseline (STORAGE-001): `core/storage/` (`FileStore`, `KeyValueStore`, `StoragePath`), typed `core/errors/storage_exceptions.dart`, and in-memory test doubles under `core/storage/testing/`.
 - `lib/features/settings/` contains the settings feature module: pure-Dart domain model (`AppSettings`, `AppThemeMode`), repository contract and typed errors under `domain/` (SETTINGS-001); the schema-versioned JSON repository over `KeyValueStore` under `data/` (SETTINGS-001); a pure-Dart `SettingsController` under `application/` (SETTINGS-002); and the Material 3 `SettingsPage` under `presentation/` (SETTINGS-002).
+- `lib/features/documents/` contains the pure-Dart canonical document model v1 core and strict JSON codec (DOCUMENT-001; ADR-014): immutable entities and value objects under `domain/` (`Document`, `DocumentMetadata`, `DocumentProvenance`, `DocumentPage`, `DocumentSection`, sealed `DocumentBlock`/`ParagraphBlock`, `TextRun`), typed `DocumentException`s, invariant validation, deep equality, and unmodifiable collections; `data/document_json_codec.dart` provides schema-versioned JSON (`DocumentJsonCodec.currentSchemaVersion == 1`) with strict field/type/invariant validation. It has no editor UI, import/export engine, repository, or persistence wiring yet.
 - `lib/platform/storage/shared_preferences_key_value_store.dart` implements `KeyValueStore` over `SharedPreferencesAsync` from the admitted `shared_preferences` plugin (STORAGE-002), lazily constructed on first use; on Android this uses the plugin's DataStore-backed preferences namespace. It is wired as the settings persistence backend by `lib/main.dart`.
 - `lib/platform/storage/file_system_file_store.dart` implements `FileStore` over `dart:io` beneath an app-private root from `path_provider`'s `getApplicationSupportDirectory()` (STORAGE-003; ADR-013). It is not yet wired into `main.dart` because no feature consumes `FileStore` yet.
 - Android platform scaffolding exists under `android/` and is configured to target Android.
-- No document-domain feature modules, engine contracts, or custom Kotlin platform channels exist yet.
+- No engine contracts, import/export adapters, document repositories, or custom Kotlin platform channels exist yet; `lib/features/documents/` currently contains only the DOCUMENT-001 domain model and JSON codec.
 
 ### Remaining foundation-level gaps (not yet implemented)
 
@@ -46,9 +47,9 @@ These must be addressed by later explicitly authorized tasks, not assumed done:
 
 1. Navigation is in-shell `StatefulWidget` index state with `IndexedStack` (compact `NavigationBar` / expanded `NavigationRail`); no router, deep-linking, or per-destination navigation stacks exist yet.
 2. No app-wide state-management, dependency-injection, or error-reporting framework/convention has been chosen. SETTINGS-002 uses a minimal pure-Dart `SettingsController` with listeners, constructor injection of `SettingsRepository` into `NexorApp`, and typed error states scoped to settings.
-3. No canonical document model, schema versioning, or migration layer exists yet.
-4. Storage and file-access interfaces exist (STORAGE-001), settings persistence is implemented over `KeyValueStore` (SETTINGS-001), persistent `KeyValueStore` and app-private `FileStore` adapters are implemented (STORAGE-002, STORAGE-003), the key/value adapter and settings screen are wired into the app root (SETTINGS-002), and the file adapter is available for future consumers; there is still no document database adapter, Storage Access Framework import/export, backup/restore, secure-storage adapter, or background-task/AI-provider contract yet.
-5. Only the settings feature has application, domain, data, and presentation slices (`lib/features/settings/`); all other features remain unimplemented. Each feature should establish `presentation/`, `application/`, `domain/`, and `data/` only as needed.
+3. The canonical document model v1 core and schema-versioned JSON codec exist (DOCUMENT-001), but there is no migration layer, document repository/persistence, or support yet for tables, images/figures, equations, styles, layout geometry, links, annotations, or extraction confidence/source coordinates.
+4. Storage and file-access interfaces exist (STORAGE-001), settings persistence is implemented over `KeyValueStore` (SETTINGS-001), persistent `KeyValueStore` and app-private `FileStore` adapters are implemented (STORAGE-002, STORAGE-003), the key/value adapter and settings screen are wired into the app root (SETTINGS-002), the document model/codec is available (DOCUMENT-001), and the file adapter is available for future consumers; there is still no document database adapter, document repository, Storage Access Framework import/export, backup/restore, secure-storage adapter, or background-task/AI-provider contract yet.
+5. Only the settings feature has application, domain, data, and presentation slices (`lib/features/settings/`); `lib/features/documents/` has domain and data slices only (DOCUMENT-001); all other features remain unimplemented. Each feature should establish `presentation/`, `application/`, `domain/`, and `data/` only as needed.
 6. Native Kotlin integration should be mediated through stable Dart contracts under `lib/platform/` when the first justified platform feature is authorized (custom Kotlin has not been added yet; `lib/platform/storage/` holds Dart adapters over the `shared_preferences` and `path_provider` plugins).
 7. Custom Rich Text Editor, extraction/OCR, scanner, translator, and AI capabilities are intentionally unimplemented; the planned layer boundaries above are compatible with them, but no architecture is proven by code yet.
 
@@ -62,9 +63,53 @@ These must be addressed by later explicitly authorized tasks, not assumed done:
 
 ## Canonical document model
 
-The reader, editor, extraction, and export pipelines must converge on a versioned canonical document model. The model should represent document metadata, pages/sections, text runs, paragraphs, tables/cells, images/figures, equations, styles, layout geometry, links, annotations, and source provenance.
+The reader, editor, extraction, and export pipelines must converge on a versioned canonical document model. The eventual model should represent document metadata, pages/sections, text runs, paragraphs, tables/cells, images/figures, equations, styles, layout geometry, links, annotations, and source provenance.
 
 Use schema versioning and migrations. Preserve original source files separately. Keep extraction confidence and source coordinates where available.
+
+### Document model v1 core (DOCUMENT-001; ADR-014)
+
+- Location: pure-Dart domain under `lib/features/documents/domain/` and JSON codec under `lib/features/documents/data/document_json_codec.dart`; no Flutter, Android, package, or storage-adapter imports.
+- Entities/value objects: `Document` (non-blank `id`, `DocumentMetadata`, `DocumentProvenance`, `pages`, non-empty `sections`), `DocumentMetadata` (non-blank `title`, non-blank `authors`, UTC `createdAt`/`updatedAt` with `updatedAt >= createdAt`), `DocumentProvenance` (`DocumentSourceType.created|imported|scanned|derived`; `created` forbids source fields; non-created requires UTC `importedAt`; optional plain `sourceFileName` rejecting blank, `.`/`..`, `/`, `\`, and NUL), `DocumentPage` (non-blank `id`, optional non-blank `label`), `DocumentSection` (non-blank `id`, optional non-blank `title`, `blocks`), sealed `DocumentBlock` with `ParagraphBlock` (non-blank `id`, `runs`, optional non-blank `pageId`), and `TextRun` (non-empty `text`; whitespace allowed).
+- Document invariants: page IDs, section IDs, and block IDs are unique; block IDs are unique across the whole document; every paragraph `pageId` must reference a declared page. Lists are stored as unmodifiable copies; all objects are immutable with deep value equality/hash codes. Empty runs, empty pages, and multiple sections are allowed; a document still needs at least one section.
+- Typed errors in `domain/document_exceptions.dart`: sealed `DocumentException` with `InvalidDocumentException` and `UnsupportedDocumentSchemaException(foundVersion, supportedVersion)`.
+- JSON `schemaVersion` is `1` (`DocumentJsonCodec.currentSchemaVersion`). Shape:
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "doc-1",
+  "metadata": {
+    "title": "Field Notes",
+    "authors": ["Ada Lovelace"],
+    "createdAt": "2026-12-24T10:30:00.000Z",
+    "updatedAt": "2026-12-24T11:45:00.000Z"
+  },
+  "provenance": {
+    "sourceType": "imported",
+    "sourceFileName": "field-notes.pdf",
+    "importedAt": "2026-12-24T10:29:30.000Z"
+  },
+  "pages": [{"id": "page-1", "label": "Cover"}],
+  "sections": [
+    {
+      "id": "sec-1",
+      "title": "Introduction",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "p-1",
+          "pageId": "page-1",
+          "runs": [{"text": "Hello "}, {"text": "世界"}]
+        }
+      ]
+    }
+  ]
+}
+```
+
+- Encoding omits absent optional fields (`sourceFileName`, `importedAt`, page `label`, section `title`, paragraph `pageId`). Decoding accepts absent or explicit-null optional fields, requires all other fields/arrays, rejects unknown fields at every object level, rejects unsupported block types/source types, validates ISO-8601 UTC timestamps (offsets are normalized to UTC; zone-less timestamps are rejected), and maps malformed JSON/type errors and domain invariant failures to `InvalidDocumentException`. Schema version is checked before v1 field validation so future payloads surface `UnsupportedDocumentSchemaException` rather than unknown-field errors.
+- Deferred beyond DOCUMENT-001: additional block types (tables/cells, images/figures, equations), styles, layout/geometry, links, annotations, extraction confidence/source coordinates, migrations, a document repository/persistence adapter, payload-size limits/streaming, editor commands/UI, and import/export engines.
 
 ## Engine boundaries
 

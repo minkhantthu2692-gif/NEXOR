@@ -6,8 +6,10 @@ None for product/architecture work. Note that pushing this environment requires 
 
 ## Deferred / not authorized
 
-- STORAGE-003 changes are not yet committed or pushed; the user's last commit/push authorization covered SETTINGS-002 (`4ace9f8`).
-- Remote CI results for commits `bbf2f29`, `4c7c9de`, `d72d6d5`, `3884bc5`, and `4ace9f8` have not been verified (GitHub API requests timed out in this environment).
+- DOCUMENT-001 changes are not yet committed or pushed; the user's last commit/push authorization covered STORAGE-003 (`2ed603b`).
+- Remote CI results for commits `bbf2f29`, `4c7c9de`, `d72d6d5`, `3884bc5`, `4ace9f8`, and `2ed603b` have not been verified (GitHub API requests timed out in this environment).
+- The canonical document model v1 supports only paragraph blocks and text runs; tables/cells, images/figures, equations, styles, layout geometry, links, annotations, extraction confidence/source coordinates, and schema migrations are not implemented. The JSON codec operates on complete strings with no payload-size limit or streaming path, and document construction/decoding materializes the whole document in memory; large-document performance is unmeasured.
+- The document model/codec is not wired to any repository, storage adapter, or UI. No document repository/persistence contract exists yet.
 - `FileSystemFileStore` is not wired into `NexorApp`/`main.dart` or any feature yet; there is no app-wide composition root for `FileStore`, no managed path convention (originals/working/derived), no backup/restore, cache eviction, storage accounting, or quota policy.
 - `.nexor-tmp` staging leftovers after a process crash are not swept; backup/cleanup logic must treat that directory as internal and exclude it from user data.
 - Android debug APK build/runtime behavior of `FileSystemFileStore`, the `path_provider_android 2.3.2` JNI implementation, and the preferences adapter has not been validated on-device. The STORAGE-003 `flutter build apk --debug` attempt failed after 820.5s with a Maven Central read timeout downloading `kotlin-compiler-embeddable-2.2.21.jar` during Flutter's `:gradle:compileKotlin` task; an automatic retry also stalled on network downloads and was stopped; no APK was produced. See the STORAGE-003 handoff for details.
@@ -30,5 +32,5 @@ None for product/architecture work. Note that pushing this environment requires 
 - Visual Studio is not installed; irrelevant to the Android-only target.
 - Git push/ls-remote to GitHub fails with default HTTP/2 ("Failed to connect to github.com:443"); `git -c http.version=HTTP/1.1 ...` succeeds. GitHub API/curl requests were intermittently timing out.
 - Gradle/Android builds are slow in this environment; see the latest STORAGE-003 handoff for debug APK build outcome.
-- The first combined `flutter test` run after adding `shared_preferences` timed out at the shell limit before producing test output; targeted and full reruns passed. STORAGE-003's full suite (84 tests) completed normally.
+- The first combined `flutter test` run after adding `shared_preferences` timed out at the shell limit before producing test output; targeted and full reruns passed. STORAGE-003's full suite (84 tests at the time) and DOCUMENT-001's full suite (143 tests) completed normally.
 - `HomePage` contains an indeterminate `LinearProgressIndicator`, so `pumpAndSettle` never settles while the shell keeps that page alive in its `IndexedStack`; use bounded pumps in widget tests that pump the full app.

@@ -7,7 +7,7 @@ Phases are planning groups, not authorization to execute. Each implementation ta
 1. App shell, design tokens, Material theme foundation.
    - Status: design-token and Material 3 theme foundation delivered by `THEME-001` (`lib/design_system/`); Material 3 app shell and destination navigation delivered by `APP-001` (`lib/app/`); adaptive `NavigationBar`/`NavigationRail` layout delivered by `APP-002`. Dynamic color, custom fonts, and product screens remain deferred.
 2. Local storage, file access, settings persistence, backup foundations.
-   - Status: storage and file-access contracts plus in-memory test doubles delivered by `STORAGE-001` (no packages adopted). Concrete persistent adapters, settings persistence, backup, and restore remain.
+   - Status: storage and file-access contracts plus in-memory test doubles delivered by `STORAGE-001`; typed settings model and `KeyValueStore`-backed repository with schema-versioned JSON delivered by `SETTINGS-001` (no packages adopted). Concrete persistent adapters, settings UI/application wiring, backup, and restore remain.
 3. Canonical document model and import/export contracts.
 4. Reader and document navigation.
 5. Extraction and OCR pipeline.

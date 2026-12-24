@@ -15,7 +15,8 @@ Initial minimal scaffold deliberately avoids committing to large third-party dep
 - No state-management, routing, database, secure-storage, background, or AI package has been admitted yet.
 - Design system: centralized Material 3 tokens and theme in `lib/design_system/` (`NexorTheme`, `NexorColors`, `NexorTypography`, spacing/radii/motion/breakpoint tokens), delivered by `THEME-001` and `APP-002`.
 - Storage/file-access contracts: pure-Dart `FileStore`, `KeyValueStore`, `StoragePath`, typed `StorageException`s and in-memory test doubles in `lib/core/` (STORAGE-001). No database, preferences, or SAF package has been adopted yet.
-- CI: GitHub Actions workflow `.github/workflows/ci.yml` (Flutter 3.47.8) runs pub get, format check, analyze, and test on push/PR to `main` and manual dispatch; it has not yet run remotely.
+- Settings persistence baseline: typed `AppSettings` domain model and `KeyValueSettingsRepository` storing schema-versioned JSON over `KeyValueStore` in `lib/features/settings/` (SETTINGS-001). No settings UI, no concrete persistent `KeyValueStore` adapter, and no new package yet.
+- CI: GitHub Actions workflow `.github/workflows/ci.yml` (Flutter 3.47.8) runs pub get, format check, analyze, and test on push/PR to `main` and manual dispatch; remote run status has not been verified from this environment.
 
 | Area | Baseline direction |
 |---|---|

@@ -63,3 +63,9 @@ final class DocumentStorageException extends DocumentException {
   final String? documentId;
   final Object? cause;
 }
+
+/// Raised when document work fails for a reason not represented by a more
+/// specific [DocumentException], such as an unexpected repository failure.
+final class DocumentOperationException extends DocumentException {
+  const DocumentOperationException(super.message);
+}

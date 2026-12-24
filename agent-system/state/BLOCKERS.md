@@ -6,11 +6,12 @@ None for product/architecture work. Note that pushing this environment requires 
 
 ## Deferred / not authorized
 
-- DOCUMENT-001 changes are not yet committed or pushed; the user's last commit/push authorization covered STORAGE-003 (`2ed603b`).
-- Remote CI results for commits `bbf2f29`, `4c7c9de`, `d72d6d5`, `3884bc5`, `4ace9f8`, and `2ed603b` have not been verified (GitHub API requests timed out in this environment).
+- DOCUMENT-001 and DOCUMENT-002 are committed and pushed through `d89787d` (`main`). DOCUMENT-003 changes are uncommitted and unpushed; commit/push requires separate user authorization.
+- Remote CI results for commits `bbf2f29`, `4c7c9de`, `d72d6d5`, `3884bc5`, `4ace9f8`, `2ed603b`, `78919bc`, and `d89787d` have not been verified (GitHub API requests timed out in this environment).
 - The canonical document model v1 supports only paragraph blocks and text runs; tables/cells, images/figures, equations, styles, layout geometry, links, annotations, extraction confidence/source coordinates, and schema migrations are not implemented. The JSON codec operates on complete strings with no payload-size limit or streaming path, and document construction/decoding materializes the whole document in memory; large-document performance is unmeasured.
-- The document model/codec is not wired to any repository, storage adapter, or UI. No document repository/persistence contract exists yet.
-- `FileSystemFileStore` is not wired into `NexorApp`/`main.dart` or any feature yet; there is no app-wide composition root for `FileStore`, no managed path convention (originals/working/derived), no backup/restore, cache eviction, storage accounting, or quota policy.
+- The document model/codec, `FileStoreDocumentRepository`, and `DocumentLibraryController` are not wired into the runtime app or any UI. The library controller keeps the full sorted document list in memory, serializes mutations only within one controller instance, and has no optimistic editing/rollback beyond not applying failed repository results, pagination, search, sorting controls, or database/index.
+- The documents feature has no presentation slice: failed `load`/`refresh` retains the last loaded list alongside `status == error`, mutations run only while `status == ready`, and no UI ownership/disposal wiring exists.
+- `FileSystemFileStore` is not wired into `NexorApp`/`main.dart` or any runtime feature yet (its only consumer is the documents data layer/tests); there is no app-wide composition root for `FileStore`, no managed path convention (originals/working/derived), no backup/restore, cache eviction, storage accounting, or quota policy.
 - `.nexor-tmp` staging leftovers after a process crash are not swept; backup/cleanup logic must treat that directory as internal and exclude it from user data.
 - Android debug APK build/runtime behavior of `FileSystemFileStore`, the `path_provider_android 2.3.2` JNI implementation, and the preferences adapter has not been validated on-device. The STORAGE-003 `flutter build apk --debug` attempt failed after 820.5s with a Maven Central read timeout downloading `kotlin-compiler-embeddable-2.2.21.jar` during Flutter's `:gradle:compileKotlin` task; an automatic retry also stalled on network downloads and was stopped; no APK was produced. See the STORAGE-003 handoff for details.
 - `path_provider` resolved versions (`path_provider 2.1.7`, `path_provider_android 2.3.2`, `path_provider_foundation 2.6.1`) require Flutter >= 3.47.0 / Dart ^3.13.0; upgrades must keep toolchain compatibility. `jni_flutter 1.1.1` is newly added transitively.
@@ -23,7 +24,7 @@ None for product/architecture work. Note that pushing this environment requires 
 - No Android device/emulator was connected during validation, so an on-device build/run was not validated.
 - The Android launcher icon is the default Flutter placeholder; NEXOR branding is deferred.
 - Custom fonts and Expressive-specific component variants are deferred.
-- Product features (document library, import, reader, editor, extraction/OCR, scanner, translator, AI) are intentionally unimplemented.
+- Product features (document library UI/runtime wiring, import, reader, editor, extraction/OCR, scanner, translator, AI) are intentionally unimplemented.
 
 ## Environment warnings observed (non-blocking)
 

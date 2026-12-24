@@ -1,0 +1,41 @@
+# Design System
+
+## Implemented foundation (THEME-001)
+
+The centralized design system lives in `lib/design_system/` and is exported through `lib/design_system/design_system.dart`.
+
+- `tokens/nexor_colors.dart`: brand seed color `0xFF6750A4` and seed-derived Material 3 `ColorScheme` builders for light and dark.
+- `tokens/nexor_spacing.dart`: spacing scale `xxs` (2) through `huge` (48).
+- `tokens/nexor_radii.dart`: radius scale `extraSmall` (4), `small` (8), `medium` (12), `large` (16), `extraLarge` (28), `full` (999).
+- `tokens/nexor_motion.dart`: fast/medium/slow durations and Material 3 Expressive easing curves (`Curves.easeInOutCubicEmphasized`).
+- `theme/nexor_typography.dart`: Material 3 2021 typography resolved for the active color scheme brightness.
+- `theme/nexor_theme.dart`: `NexorTheme.light()` and `NexorTheme.dark()` returning configured Material 3 `ThemeData` with app bar, card, chip, dialog, filled button, navigation bar, input decoration, snack bar, tooltip, divider, progress indicator, and text selection themes.
+
+`lib/app/app.dart` (`NexorApp`) wires `NexorTheme.light()` / `NexorTheme.dark()` with `ThemeMode.system`. The minimal app shell in `lib/app/shell/` consumes the theme and `NexorSpacing` tokens for its `NavigationBar`, app bar, and placeholder pages.
+
+Not yet implemented (deferred): dynamic wallpaper color, custom font families, custom brand iconography, full Material Expressive component variants beyond SDK defaults, and app shell navigation. Tests live in `test/design_system/nexor_theme_test.dart`.
+
+## Non-negotiable visual language
+
+Google Material 3 / Material Expressive only. Use Flutter Material widgets and a centralized design system. Do not mix Cupertino, Bootstrap/web UI, glassmorphism, neumorphism, or unrelated component libraries.
+
+## Flexible design decisions
+
+Reference images are conceptual, not exact specifications. Agents may:
+- reorganize screen layouts and information hierarchy;
+- improve labels, terminology, and microcopy;
+- add useful More/overflow menus, contextual toolbars, dialogs, and secondary actions;
+- improve spacing, responsiveness, accessibility, and navigation;
+- recommend or add missing controls when they directly support the authorized task.
+
+## Controlled design decisions
+
+Any new UI must use the app's Material color roles, typography, shapes, states, elevation, motion, and component conventions. Do not introduce arbitrary decorative styles or one-off colors.
+
+## Color system
+
+Use Material tonal roles rather than changing only a single primary color. Support light/dark schemes and seed-derived tonal palettes. Dynamic wallpaper colors should be used where Android provides them and should have a graceful fallback. Custom palettes should generate coordinated roles for primary, secondary, tertiary, error, surface, outline, and fixed roles.
+
+## Accessibility
+
+Support text scaling, contrast, semantics, touch target sizing, keyboard navigation where relevant, and reduced motion preferences.

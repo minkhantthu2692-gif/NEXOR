@@ -1,0 +1,38 @@
+# NEXOR
+
+NEXOR is an offline-first Android document workspace built with Flutter and native Android/Kotlin integration where required. The Dart package name remains `universal_document_studio` for source/import stability; the user-facing app name is **NEXOR**.
+
+**Current status:** Validated foundation scaffold (Flutter + Android platform). This is not a completed document editor or extraction application.
+
+## Product principles
+
+- Local-only data storage in the initial release.
+- AI is optional and BYOK; core features must work without AI or network access.
+- Google Material 3 / Material Expressive design language only.
+- Custom structured Rich Text Editor with full control over document data and interactions.
+- Feature-first, modular architecture with explicit contracts.
+- Agent-agnostic project memory: repository documentation is the source of truth, never an agent's chat history or installation.
+- Strict one-task-at-a-time implementation. After one authorized task is completed, validated, documented, and handed off, the agent MUST STOP and wait.
+
+## Quick start
+
+1. Install a compatible Flutter stable SDK (validated with Flutter 3.47.8 / Dart 3.13.7) and Android toolchain.
+2. Open this folder in your preferred editor or coding agent.
+3. Read `AGENTS.md`, then `agent-system/BOOTSTRAP.md`.
+4. Run `flutter pub get` from the project root.
+5. Run `dart format --output=none --set-exit-if-changed .`, `flutter analyze`, and `flutter test`.
+6. Review `docs/ROADMAP.md` before authorizing implementation tasks.
+
+## GitHub repository
+
+Remote `origin` is configured to:
+
+`https://github.com/minkhantthu2692-gif/NEXOR.git`
+
+Default branch: `main`. Never push secrets, API keys, personal documents, local databases, generated exports, or private test fixtures. See `docs/GIT_WORKFLOW.md`.
+
+CI: `.github/workflows/ci.yml` runs on pushes and pull requests to `main` (format check, `flutter analyze`, `flutter test`) with Flutter 3.47.8. It has not yet run on GitHub because no push has been authorized.
+
+## Project maturity
+
+The foundation includes a thin Flutter entry point, the application root and minimal Material 3 navigation shell (`lib/app/`), centralized Material 3 design tokens/theme (`lib/design_system/`), Android platform scaffolding (`android/`), the Clean Architecture layer skeleton under `lib/`, architecture and product specifications, agent operating rules, task templates, decision records, and extension guidance. Feature modules are intentionally not falsely marked as implemented. Implement features only through explicit, individually authorized tasks.

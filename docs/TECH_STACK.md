@@ -1,0 +1,45 @@
+# Technical Stack Baseline
+
+Initial minimal scaffold deliberately avoids committing to large third-party dependencies before compatibility review.
+
+## Validated foundation baseline (FOUNDATION-001)
+
+- Flutter 3.47.8 (stable), Dart 3.13.7, DevTools 2.60.0.
+- Dart SDK constraint: `>=3.5.0 <4.0.0` (minimum required by `flutter_lints ^5.0.0`).
+- Android SDK: platform android-37.1, build-tools 36.0.0; Java from Android Studio JBR (OpenJDK 25).
+- Generated Android platform scaffolding: Gradle 9.3.1, Android Gradle Plugin 9.1.0, Kotlin 2.4.0.
+- Android identity: namespace/applicationId `com.nexor.universal_document_studio`; display label `NEXOR`.
+- Dart package name: `universal_document_studio` (kept for import stability; not user-facing).
+- Runtime dependencies: Flutter SDK only. Dev dependencies: `flutter_test`, `flutter_lints ^5.0.0`.
+- `compileSdk`, `minSdk`, and `targetSdk` use Flutter defaults via the Flutter Gradle plugin.
+- No state-management, routing, database, secure-storage, background, or AI package has been admitted yet.
+- Design system: centralized Material 3 tokens and theme in `lib/design_system/` (`NexorTheme`, `NexorColors`, `NexorTypography`, spacing/radii/motion tokens), delivered by `THEME-001`.
+- CI: GitHub Actions workflow `.github/workflows/ci.yml` (Flutter 3.47.8) runs pub get, format check, analyze, and test on push/PR to `main` and manual dispatch; it has not yet run remotely.
+
+| Area | Baseline direction |
+|---|---|
+| UI / app | Flutter stable, Dart |
+| Native Android | Kotlin when platform integration is required |
+| UI system | Flutter Material 3, custom Material Expressive-aligned design system |
+| State | Evaluate Riverpod or equivalent (not yet adopted) |
+| Routing | Evaluate go_router or equivalent (not yet adopted; APP-001 uses in-shell `IndexedStack` state only) |
+| Database | SQLite with a typed Dart layer such as Drift, after review (not yet adopted) |
+| Secure secrets | Android Keystore-backed secure storage adapter |
+| File access | Android Storage Access Framework |
+| Background | WorkManager / foreground service / isolates according to task |
+| Tests | Dart unit, Flutter widget, integration, Android device tests |
+
+## Dependency admission checklist
+
+Before adding a package, record:
+- exact feature need and why SDK/native implementation is insufficient;
+- maintenance and release activity;
+- license compatibility;
+- Android API compatibility;
+- offline/local behavior;
+- memory and binary-size impact;
+- security posture and transitive dependencies;
+- alternatives considered;
+- tests proving integration.
+
+Do not add a dependency just because it is popular.

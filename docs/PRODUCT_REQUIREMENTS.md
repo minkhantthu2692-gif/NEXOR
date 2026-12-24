@@ -1,0 +1,58 @@
+# Product Requirements
+
+## Primary modules
+
+- Home dashboard and local analytics
+- Projects and document library
+- Document reader and annotations
+- Custom structured rich-text editor
+- Import, extraction, OCR, reconstruction, and export
+- Document and QR scanner
+- General AI assistant (optional BYOK)
+- Translator (optional AI/provider-backed, with manual and automatic source selection)
+- Reader TTS (system TTS baseline, optional AI TTS)
+- Settings, theme, storage, backup, cache, and accessibility
+
+## Supported format targets
+
+PDF, DOCX, PPTX, TXT, HTML, Markdown, and common image formats. Support is capability-based: each format/operation must have a declared support level and tests. Do not claim full fidelity until validated.
+
+## Translator requirements
+
+- Source language: Auto Detect and manual selection.
+- Target language: manual selection.
+- Searchable language picker.
+- Frequently used and recent languages.
+- Translation history stored locally.
+- Retry and copy actions.
+- Built-in prompt styles categorized by purpose, plus custom prompts.
+- Default input limit: 6,000 characters, configurable in Settings.
+- Enforce the limit before sending a request.
+- Explain that language coverage and quality depend on the selected engine/provider.
+
+## AI assistant requirements
+
+- Optional BYOK providers: Gemini, OpenRouter, Groq, and configurable OpenAI-compatible endpoints.
+- Multiple keys per provider.
+- Key testing/health metadata without exposing secrets.
+- Dynamic model discovery when provider APIs support it; no hardcoded model catalog.
+- Global default model configuration plus per-task overrides.
+- Chat sessions, attachments, speech-to-text, streaming where supported, stop/retry/regenerate, and local chat history.
+- Enter inserts a newline by default; dedicated Send action sends. Keyboard behavior configurable.
+- Future local AI support is an extension point, not an initial dependency.
+
+## Dashboard
+
+Show actionable summaries, recent projects/documents, quick actions, storage usage, and local analytics charts. Analytics must be computed from local records and must not require AI.
+
+## Settings
+
+Theme mode, dynamic wallpaper color where supported, complete Material tonal-role custom palettes, font family/scale, haptics, animation/transition preferences, system bar appearance within Android limitations, app icon options where supported, cache controls, storage locations/SAF permissions, backup/restore, browser preference, OCR language packs, and AI provider/key/model configuration.
+
+## Background work
+
+Use persisted task records and checkpoints. Notify users about long-running import/render/OCR/export/AI/TTS tasks where Android permits. Choose WorkManager, foreground service, isolates, or native execution according to task type and Android restrictions. Never promise that Android will keep arbitrary background work alive indefinitely.
+
+## UI design
+
+Reference screenshots are conceptual only. Agents may improve hierarchy, labels, spacing, layout, contextual actions, overflow menus, and accessibility. The only allowed visual language is Google Material 3 / Material Expressive. Do not copy screenshots pixel-for-pixel and do not mix unrelated design systems.

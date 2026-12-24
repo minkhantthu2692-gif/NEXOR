@@ -1,0 +1,20 @@
+# Roadmap
+
+Phases are planning groups, not authorization to execute. Each implementation task requires a separate explicit user instruction. Completing one task never authorizes the next.
+
+0. Repository and Flutter foundation; agent workflow; CI and quality gates.
+   - Status: foundation validated by `FOUNDATION-001` (Git remote, Flutter/Android scaffold, NEXOR app identity, layer skeleton, quality gates run locally). CI configured by `FOUNDATION-002` (`.github/workflows/ci.yml`); remote CI run pending first authorized push.
+1. App shell, design tokens, Material theme foundation.
+   - Status: design-token and Material 3 theme foundation delivered by `THEME-001` (`lib/design_system/`); minimal Material 3 app shell and destination navigation delivered by `APP-001` (`lib/app/`). Adaptive layout, dynamic color, custom fonts, and product screens remain deferred.
+2. Local storage, file access, settings persistence, backup foundations.
+3. Canonical document model and import/export contracts.
+4. Reader and document navigation.
+5. Extraction and OCR pipeline.
+6. Custom editor engine and document rendering.
+7. Background task orchestration, notifications, recovery.
+8. BYOK provider infrastructure and model discovery.
+9. Assistant, translator, AI-assisted editing, image generation adapters.
+10. Scanner, TTS, browser integration, utilities.
+11. Performance, accessibility, security, compatibility, release.
+
+Each phase must be decomposed into small tasks with acceptance criteria. Do not automatically execute a phase or roadmap item.

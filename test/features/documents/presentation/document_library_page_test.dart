@@ -880,8 +880,8 @@ void main() {
   });
 
   testWidgets(
-      'opens the table of contents, lists titled sections, and jumps to one',
-      (tester) async {
+      'opens the table of contents, lists visible sections with an untitled '
+      'fallback, and jumps to one', (tester) async {
     final document = _document(
       'doc-a',
       title: 'Long Notes',
@@ -944,8 +944,9 @@ void main() {
       find.byKey(
         const ValueKey<String>('document-viewer-contents-item-sec-untitled'),
       ),
-      findsNothing,
+      findsOneWidget,
     );
+    expect(find.text('Untitled section 1'), findsOneWidget);
     for (final sectionId in <String>['sec-a', 'sec-b', 'sec-c']) {
       expect(
         find.byKey(
@@ -1315,7 +1316,7 @@ void main() {
     );
     expect(scrollable.position.pixels, 0);
     expect(scrollable.position.maxScrollExtent, greaterThan(0));
-    expect(find.byKey(DocumentViewerPage.contentsButtonKey), findsNothing);
+    expect(find.byKey(DocumentViewerPage.contentsButtonKey), findsOneWidget);
     expect(find.byKey(DocumentViewerPage.searchButtonKey), findsOneWidget);
     expect(find.byKey(DocumentViewerPage.renameButtonKey), findsOneWidget);
     expect(find.byKey(DocumentViewerPage.deleteButtonKey), findsOneWidget);
@@ -1361,13 +1362,14 @@ void main() {
 
     await _closeSearch(tester);
     _expectReadingProgress(tester, _scrollReadingProgress(scrollable));
-    expect(find.byKey(DocumentViewerPage.contentsButtonKey), findsNothing);
+    expect(find.byKey(DocumentViewerPage.contentsButtonKey), findsOneWidget);
     semantics.dispose();
     expect(repository.updateCalls, isEmpty);
     expect(repository.deleteCalls, isEmpty);
   });
 
-  testWidgets('hides the table of contents when no section has a title', (
+  testWidgets(
+      'shows a single untitled section in the contents sheet and jumps to it', (
     tester,
   ) async {
     final repository = _FakeDocumentRepository(
@@ -1382,11 +1384,233 @@ void main() {
     await _openDocumentCard(tester, 'doc-a');
     await _settle(tester);
 
-    expect(find.byKey(DocumentViewerPage.contentsButtonKey), findsNothing);
+    expect(find.byKey(DocumentViewerPage.contentsButtonKey), findsOneWidget);
     expect(find.byKey(DocumentViewerPage.renameButtonKey), findsOneWidget);
     expect(find.byKey(DocumentViewerPage.deleteButtonKey), findsOneWidget);
     expect(find.text('Body of doc-a'), findsOneWidget);
     _expectCurrentSectionTitle(tester, 'Document', isCurrentSection: false);
+
+    await _openContents(tester);
+
+    expect(find.byKey(DocumentViewerPage.contentsSheetKey), findsOneWidget);
+    expect(find.text('Untitled section 1'), findsOneWidget);
+    final row = find.byKey(
+      const ValueKey<String>('document-viewer-contents-item-section-doc-a'),
+    );
+    expect(row, findsOneWidget);
+
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(DocumentViewerPage.contentsSheetKey), findsNothing);
+    expect(find.text('Body of doc-a'), findsOneWidget);
+    _expectCurrentSectionTitle(tester, 'Document', isCurrentSection: false);
+    expect(repository.updateCalls, isEmpty);
+    expect(repository.deleteCalls, isEmpty);
+  });
+
+  testWidgets(
+      'lists untitled-only sections with accessible fallback labels and jumps '
+      'to one', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final document = _document(
+      'doc-untitled',
+      title: 'Plain Long Notes',
+      sections: <DocumentSection>[
+        _longUntitledSection('sec-untitled-a', 'First'),
+        _longUntitledSection('sec-untitled-b', 'Second'),
+      ],
+    );
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[document],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-untitled');
+    await _settle(tester);
+
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byKey(DocumentViewerPage.contentKey),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(scrollable.position.pixels, 0);
+    expect(find.byKey(DocumentViewerPage.contentsButtonKey), findsOneWidget);
+    _expectCurrentSectionTitle(tester, 'Document', isCurrentSection: false);
+
+    await _openContents(tester);
+
+    expect(find.byKey(DocumentViewerPage.contentsSheetKey), findsOneWidget);
+    final firstRow = find.byKey(
+      const ValueKey<String>('document-viewer-contents-item-sec-untitled-a'),
+    );
+    final secondRow = find.byKey(
+      const ValueKey<String>('document-viewer-contents-item-sec-untitled-b'),
+    );
+    expect(firstRow, findsOneWidget);
+    expect(secondRow, findsOneWidget);
+    expect(find.text('Untitled section 1'), findsOneWidget);
+    expect(find.text('Untitled section 2'), findsOneWidget);
+    expect(
+      tester.getSemantics(firstRow),
+      isSemantics(
+        label: 'Untitled section 1',
+        isSelected: false,
+        hasSelectedState: true,
+      ),
+    );
+    expect(
+      tester.getSemantics(secondRow),
+      isSemantics(
+        label: 'Untitled section 2',
+        isSelected: false,
+        hasSelectedState: true,
+      ),
+    );
+
+    await tester.tap(secondRow);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(DocumentViewerPage.contentsSheetKey), findsNothing);
+    expect(scrollable.position.pixels, greaterThan(0));
+    final secondTop = tester.getTopLeft(find.text('Second paragraph 0')).dy;
+    expect(secondTop, greaterThanOrEqualTo(0));
+    expect(secondTop, lessThan(400));
+    _expectReadingProgress(tester, _scrollReadingProgress(scrollable));
+    _expectCurrentSectionTitle(tester, 'Document', isCurrentSection: false);
+
+    await _openContents(tester);
+    expect(firstRow, findsOneWidget);
+    expect(secondRow, findsOneWidget);
+    expect(
+      tester.getSemantics(secondRow),
+      isSemantics(
+        label: 'Untitled section 2',
+        isSelected: false,
+        hasSelectedState: true,
+      ),
+    );
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.byKey(DocumentViewerPage.contentsSheetKey), findsNothing);
+    semantics.dispose();
+    expect(repository.updateCalls, isEmpty);
+    expect(repository.deleteCalls, isEmpty);
+  });
+
+  testWidgets(
+      'keeps document order and numbers untitled sections among titled '
+      'sections', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final document = _document(
+      'doc-mixed',
+      title: 'Mixed Notes',
+      sections: <DocumentSection>[
+        _longSection('sec-overview', 'Overview'),
+        _longUntitledSection('sec-intro', 'Intro'),
+        _longUntitledSection('sec-notes', 'Notes'),
+        _longSection('sec-appendix', 'Appendix'),
+      ],
+    );
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[document],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-mixed');
+    await _settle(tester);
+
+    final colorScheme = Theme.of(
+      tester.element(find.byKey(DocumentViewerPage.contentKey)),
+    ).colorScheme;
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byKey(DocumentViewerPage.contentKey),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(scrollable.position.pixels, 0);
+    _expectCurrentSectionTitle(tester, 'Overview');
+
+    await _openContents(tester);
+
+    final overviewRow = find.byKey(
+      const ValueKey<String>('document-viewer-contents-item-sec-overview'),
+    );
+    final introRow = find.byKey(
+      const ValueKey<String>('document-viewer-contents-item-sec-intro'),
+    );
+    final notesRow = find.byKey(
+      const ValueKey<String>('document-viewer-contents-item-sec-notes'),
+    );
+    final appendixRow = find.byKey(
+      const ValueKey<String>('document-viewer-contents-item-sec-appendix'),
+    );
+    for (final row in <Finder>[
+      overviewRow,
+      introRow,
+      notesRow,
+      appendixRow,
+    ]) {
+      expect(row, findsOneWidget);
+    }
+    expect(find.text('Overview'), findsWidgets);
+    expect(find.text('Untitled section 1'), findsOneWidget);
+    expect(find.text('Untitled section 2'), findsOneWidget);
+    expect(find.text('Appendix'), findsWidgets);
+    expect(
+      tester.getTopLeft(overviewRow).dy,
+      lessThan(tester.getTopLeft(introRow).dy),
+    );
+    expect(
+      tester.getTopLeft(introRow).dy,
+      lessThan(tester.getTopLeft(notesRow).dy),
+    );
+    expect(
+      tester.getTopLeft(notesRow).dy,
+      lessThan(tester.getTopLeft(appendixRow).dy),
+    );
+    _expectContentsRow(tester, 'sec-overview', colorScheme, isCurrent: true);
+    _expectContentsRow(tester, 'sec-intro', colorScheme, isCurrent: false);
+    _expectContentsRow(tester, 'sec-notes', colorScheme, isCurrent: false);
+    expect(
+      tester.getSemantics(introRow),
+      isSemantics(
+        label: 'Untitled section 1',
+        isSelected: false,
+        hasSelectedState: true,
+      ),
+    );
+    expect(
+      tester.getSemantics(notesRow),
+      isSemantics(
+        label: 'Untitled section 2',
+        isSelected: false,
+        hasSelectedState: true,
+      ),
+    );
+
+    await tester.tap(notesRow);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(DocumentViewerPage.contentsSheetKey), findsNothing);
+    expect(scrollable.position.pixels, greaterThan(0));
+    final notesTop = tester.getTopLeft(find.text('Notes paragraph 0')).dy;
+    expect(notesTop, greaterThanOrEqualTo(0));
+    expect(notesTop, lessThan(400));
+    _expectCurrentSectionTitle(tester, 'Appendix');
+    semantics.dispose();
+    expect(repository.updateCalls, isEmpty);
+    expect(repository.deleteCalls, isEmpty);
   });
 
   testWidgets('keeps the table of contents when the library is stale', (

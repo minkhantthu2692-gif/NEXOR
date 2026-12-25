@@ -144,8 +144,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
           ..clear()
           ..addEntries(<MapEntry<String, GlobalKey>>[
             for (final section in _visibleSections(document.sections))
-              if (section.title != null)
-                MapEntry<String, GlobalKey>(section.id, GlobalKey()),
+              MapEntry<String, GlobalKey>(section.id, GlobalKey()),
           ]);
         _paragraphKeys
           ..clear()
@@ -281,7 +280,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     if (document == null || _status != _ViewerStatus.ready) {
       return;
     }
-    final sections = _titledSections(document.sections);
+    final sections = _visibleSections(document.sections);
     if (sections.isEmpty) {
       return;
     }
@@ -549,7 +548,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     final hasSearchableContent =
         document != null && _visibleParagraphs(document.sections).isNotEmpty;
     final hasContents =
-        document != null && _titledSections(document.sections).isNotEmpty;
+        document != null && _visibleSections(document.sections).isNotEmpty;
     final canMutate = widget.controller.status == DocumentLibraryStatus.ready &&
         !widget.controller.isMutating;
     return <Widget>[
@@ -1108,6 +1107,8 @@ class _SectionContentsSheet extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
+    final entries = _contentsEntries(sections);
+
     return SafeArea(
       child: Column(
         key: DocumentViewerPage.contentsSheetKey,
@@ -1127,9 +1128,10 @@ class _SectionContentsSheet extends StatelessWidget {
             child: ListView.builder(
               shrinkWrap: true,
               padding: const EdgeInsets.only(bottom: NexorSpacing.lg),
-              itemCount: sections.length,
+              itemCount: entries.length,
               itemBuilder: (context, index) {
-                final section = sections[index];
+                final entry = entries[index];
+                final section = entry.section;
                 final isCurrent = section.id == currentSectionId;
                 return ListTile(
                   key: ValueKey<String>(
@@ -1140,7 +1142,7 @@ class _SectionContentsSheet extends StatelessWidget {
                   selectedTileColor: colorScheme.secondaryContainer,
                   leading: const Icon(Icons.notes_outlined),
                   title: Text(
-                    section.title!,
+                    entry.label,
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -1153,6 +1155,31 @@ class _SectionContentsSheet extends StatelessWidget {
       ),
     );
   }
+}
+
+class _SectionContentsEntry {
+  const _SectionContentsEntry({required this.section, required this.label});
+
+  final DocumentSection section;
+  final String label;
+}
+
+List<_SectionContentsEntry> _contentsEntries(List<DocumentSection> sections) {
+  final entries = <_SectionContentsEntry>[];
+  var untitledCount = 0;
+  for (final section in sections) {
+    final title = section.title;
+    if (title == null) {
+      untitledCount += 1;
+    }
+    entries.add(
+      _SectionContentsEntry(
+        section: section,
+        label: title ?? 'Untitled section $untitledCount',
+      ),
+    );
+  }
+  return entries;
 }
 
 class _EmptyContentCard extends StatelessWidget {

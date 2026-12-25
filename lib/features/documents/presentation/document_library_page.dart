@@ -4,19 +4,26 @@ import 'package:flutter/material.dart';
 
 import '../../../design_system/design_system.dart';
 import '../application/document_library_controller.dart';
+import '../application/new_document_factory.dart';
 import '../domain/document.dart';
 import '../domain/document_exceptions.dart';
 import '../domain/document_provenance.dart';
+import 'new_document_dialog.dart';
 
 /// Material 3 document library rendered on the Home destination.
 ///
 /// Shows the loading, error, empty, and list states of a
-/// [DocumentLibraryController]. It does not create, open, edit, delete, or
-/// import documents.
+/// [DocumentLibraryController] and supports creating a new local document from
+/// a title prompt. It does not open, edit, delete, or import documents.
 class DocumentLibraryPage extends StatefulWidget {
-  const DocumentLibraryPage({super.key, required this.controller});
+  const DocumentLibraryPage({
+    super.key,
+    required this.controller,
+    this.newDocumentFactory,
+  });
 
   final DocumentLibraryController controller;
+  final NewDocumentFactory? newDocumentFactory;
 
   static const Key loadingViewKey = Key('document-library-loading');
   static const Key emptyViewKey = Key('document-library-empty');
@@ -24,6 +31,7 @@ class DocumentLibraryPage extends StatefulWidget {
   static const Key staleBannerKey = Key('document-library-stale-banner');
   static const Key retryButtonKey = Key('document-library-retry-button');
   static const Key listKey = Key('document-library-list');
+  static const Key createButtonKey = Key('document-library-create-button');
 
   @override
   State<DocumentLibraryPage> createState() => _DocumentLibraryPageState();
@@ -61,25 +69,83 @@ class _DocumentLibraryPageState extends State<DocumentLibraryPage> {
     unawaited(widget.controller.load());
   }
 
+  Future<void> _createDocument() async {
+    final title = await showNewDocumentDialog(context);
+    if (!mounted || title == null) {
+      return;
+    }
+
+    final Document document;
+    try {
+      document = (widget.newDocumentFactory ?? NewDocumentFactory()).create(
+        title: title,
+      );
+    } on DocumentException catch (error) {
+      _showMessage(_describeCreateError(error));
+      return;
+    }
+
+    final created = await widget.controller.create(document);
+    if (!mounted) {
+      return;
+    }
+    if (created) {
+      _showMessage('Created "${document.metadata.title}"');
+    } else {
+      _showMessage(_describeCreateError(widget.controller.operationError));
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
+    final canCreate = controller.status == DocumentLibraryStatus.ready;
     return SafeArea(
-      child: switch (controller.status) {
-        DocumentLibraryStatus.loading => const _LibraryLoadingView(),
-        DocumentLibraryStatus.error => controller.documents.isEmpty
-            ? _LibraryErrorView(
-                error: controller.loadError,
-                onRetry: _retry,
-              )
-            : _LibraryList(
-                documents: controller.documents,
-                onRetry: _retry,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: switch (controller.status) {
+              DocumentLibraryStatus.loading => const _LibraryLoadingView(),
+              DocumentLibraryStatus.error => controller.documents.isEmpty
+                  ? _LibraryErrorView(
+                      error: controller.loadError,
+                      onRetry: _retry,
+                    )
+                  : _LibraryList(
+                      documents: controller.documents,
+                      onRetry: _retry,
+                    ),
+              DocumentLibraryStatus.ready => controller.documents.isEmpty
+                  ? const _LibraryEmptyView()
+                  : _LibraryList(documents: controller.documents),
+            },
+          ),
+          if (canCreate)
+            Positioned(
+              right: NexorSpacing.lg,
+              bottom: NexorSpacing.lg,
+              child: FloatingActionButton.extended(
+                key: DocumentLibraryPage.createButtonKey,
+                tooltip: controller.isMutating
+                    ? 'Creating document…'
+                    : 'Create a new document',
+                onPressed: controller.isMutating
+                    ? null
+                    : () => unawaited(_createDocument()),
+                icon: const Icon(Icons.add),
+                label: Text(
+                  controller.isMutating ? 'Creating…' : 'New document',
+                ),
               ),
-        DocumentLibraryStatus.ready => controller.documents.isEmpty
-            ? const _LibraryEmptyView()
-            : _LibraryList(documents: controller.documents),
-      },
+            ),
+        ],
+      ),
     );
   }
 }
@@ -115,7 +181,12 @@ class _LibraryEmptyView extends StatelessWidget {
     return Center(
       key: DocumentLibraryPage.emptyViewKey,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(NexorSpacing.xl),
+        padding: const EdgeInsets.fromLTRB(
+          NexorSpacing.xl,
+          NexorSpacing.xl,
+          NexorSpacing.xl,
+          NexorSpacing.huge * 2,
+        ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
           child: Card(
@@ -292,7 +363,7 @@ class _LibraryList extends StatelessWidget {
         NexorSpacing.lg,
         NexorSpacing.lg,
         NexorSpacing.lg,
-        NexorSpacing.xxxl,
+        NexorSpacing.huge * 2,
       ),
       children: [
         if (retry != null) ...[
@@ -389,6 +460,21 @@ class _DocumentCard extends StatelessWidget {
       ),
     );
   }
+}
+
+String _describeCreateError(DocumentException? error) {
+  return switch (error) {
+    DocumentStorageException() =>
+      "Couldn't save the document to local storage. Check storage and try "
+          'again.',
+    DocumentAlreadyExistsException() =>
+      "Couldn't create the document because its identifier is already in use. "
+          'Try again.',
+    InvalidDocumentException() =>
+      "Couldn't create the document because the title is invalid.",
+    _ => "Couldn't create the document. Wait for the library to update and "
+        'try again.',
+  };
 }
 
 String _describeLoadError(DocumentException? error) {

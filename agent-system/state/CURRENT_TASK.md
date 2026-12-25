@@ -2,6 +2,6 @@
 
 No implementation task is currently authorized.
 
-Last completed task: `DOCUMENT-004` — see `agent-system/handoffs/DOCUMENT-004.md`. Its changes are uncommitted and unpushed.
+Last completed task: `DOCUMENT-005` — see `agent-system/handoffs/DOCUMENT-005.md`. Its changes are uncommitted and unpushed pending user authorization. `DOCUMENT-004` was committed and pushed as `ac396b0` with explicit user authorization.
 
 The next agent must not infer authorization from the roadmap or `NEXT_ACTIONS.md`. Ask the user which single task to perform.

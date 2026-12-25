@@ -1,6 +1,6 @@
 # Handoff — DOCUMENT-004
 
-- Status: completed (uncommitted/unpushed)
+- Status: completed (committed and pushed as `ac396b0` with explicit user authorization)
 - Agent/tool: opencode
 - Date: 2026-12-25
 
@@ -71,7 +71,7 @@ Documentation/state modified:
 - `flutter test -r expanded`: passed, 206 tests (194 prior + 8 `DocumentLibraryPage` widget tests + 4 app wiring tests; latest run).
 - `flutter build apk --debug --target-platform android-arm64`: passed during implementation in 165.7s, producing `build/app/outputs/flutter-apk/app-debug.apk` (82,639,231 bytes; artifact presence and size re-checked). Not rerun after docs/state-only edits.
 - `adb devices -l`: no devices attached. Install/on-device runtime validation not performed.
-- `git status --short --branch` and recent log inspected: `main` at `0f5784a`, tracking `origin/main`; DOCUMENT-004 changes uncommitted/unpushed.
+- `git status --short --branch` and recent log inspected during implementation: `main` was at `0f5784a`, tracking `origin/main`; DOCUMENT-004 changes were then uncommitted. After handoff, the user authorized "commit, push and continue"; DOCUMENT-004 was committed as `ac396b0` and pushed to `origin/main`.
 
 Tests added/changed:
 
@@ -83,12 +83,12 @@ Tests added/changed:
 
 - No Android device/emulator attached; debug APK was built but not installed or runtime-validated on-device.
 - Remote CI was not verified in this environment.
-- Library is read-only; there is no create/delete/open UI, reader/editor, import/export, search, sort controls, pagination, AI, or cloud sync.
+- As delivered by DOCUMENT-004 (before DOCUMENT-005), the library was read-only; there was no create/delete/open UI, reader/editor, import/export, search, sort controls, pagination, AI, or cloud sync.
 - Any corrupt, malformed, or unsupported-schema document fails the whole list load (repository semantics); UI only retries and preserves files.
 - Full library/documents remain in memory; no database/index, migrations, payload-size limit, or performance measurement.
 - `FileSystemFileStore` is app-private but unencrypted; no managed path convention, backup/restore, quota, cache eviction, or SAF import/export.
 - AppBar refresh remains enabled during loading; the controller ignores requests during mutations and discards stale results via generation tokens.
-- Changes are uncommitted/unpushed; commit/push requires separate user authorization.
+- DOCUMENT-004 changes were committed and pushed as `ac396b0` with separate user authorization; the subsequent DOCUMENT-005 work is uncommitted/unpushed.
 
 ## Documentation and state updated
 

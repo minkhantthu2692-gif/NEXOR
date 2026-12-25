@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:universal_document_studio/app/app.dart';
 import 'package:universal_document_studio/core/storage/storage.dart';
@@ -13,6 +14,7 @@ import 'package:universal_document_studio/features/documents/domain/document_pro
 import 'package:universal_document_studio/features/documents/domain/document_section.dart';
 import 'package:universal_document_studio/features/documents/domain/text_run.dart';
 import 'package:universal_document_studio/features/documents/presentation/document_library_page.dart';
+import 'package:universal_document_studio/features/documents/presentation/new_document_dialog.dart';
 import 'package:universal_document_studio/features/settings/data/key_value_settings_repository.dart';
 
 final _createdAt = DateTime.utc(2026, 12, 24, 10, 30);
@@ -195,5 +197,43 @@ void main() {
     expect(find.byKey(DocumentLibraryPage.staleBannerKey), findsNothing);
     expect(find.text('Field Notes'), findsOneWidget);
     expect(find.text('1 document'), findsOneWidget);
+  });
+
+  testWidgets('creates a new document from Home and persists it locally', (
+    tester,
+  ) async {
+    final store = InMemoryFileStore();
+    final repository = FileStoreDocumentRepository(store);
+    await _pumpApp(tester, repository);
+
+    expect(find.text('No documents yet'), findsOneWidget);
+    await tester.tap(find.byKey(DocumentLibraryPage.createButtonKey));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(NewDocumentDialog.titleFieldKey),
+      '  Project Plan  ',
+    );
+    await tester.tap(find.byKey(NewDocumentDialog.createButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('No documents yet'), findsNothing);
+    expect(find.text('Document library'), findsOneWidget);
+    expect(find.text('1 document'), findsOneWidget);
+    expect(find.text('Project Plan'), findsOneWidget);
+    expect(find.textContaining('Created · Updated'), findsOneWidget);
+    expect(find.text('Created "Project Plan"'), findsOneWidget);
+
+    final persisted = await FileStoreDocumentRepository(store).list();
+    expect(persisted, hasLength(1));
+    final created = persisted.single;
+    expect(created.metadata.title, 'Project Plan');
+    expect(created.metadata.authors, isEmpty);
+    expect(created.metadata.createdAt.isUtc, isTrue);
+    expect(created.metadata.updatedAt, created.metadata.createdAt);
+    expect(created.provenance.source, DocumentSourceType.created);
+    expect(created.pages, isEmpty);
+    expect(created.sections, hasLength(1));
+    expect(created.sections.single.blocks, isEmpty);
   });
 }

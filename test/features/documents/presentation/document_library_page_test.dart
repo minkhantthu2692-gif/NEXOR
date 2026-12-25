@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:universal_document_studio/design_system/design_system.dart';
 import 'package:universal_document_studio/features/documents/application/document_library_controller.dart';
+import 'package:universal_document_studio/features/documents/application/new_document_factory.dart';
 import 'package:universal_document_studio/features/documents/domain/document.dart';
 import 'package:universal_document_studio/features/documents/domain/document_block.dart';
 import 'package:universal_document_studio/features/documents/domain/document_exceptions.dart';
@@ -13,6 +14,7 @@ import 'package:universal_document_studio/features/documents/domain/document_rep
 import 'package:universal_document_studio/features/documents/domain/document_section.dart';
 import 'package:universal_document_studio/features/documents/domain/text_run.dart';
 import 'package:universal_document_studio/features/documents/presentation/document_library_page.dart';
+import 'package:universal_document_studio/features/documents/presentation/new_document_dialog.dart';
 
 final _createdAt = DateTime.utc(2026, 12, 24, 10, 30);
 final _importedAt = DateTime.utc(2026, 12, 24, 10, 29, 30);
@@ -23,8 +25,11 @@ final class _FakeDocumentRepository implements DocumentRepository {
       : documents = List<Document>.of(documents);
 
   final List<Document> documents;
+  final List<Document> createCalls = <Document>[];
   Completer<List<Document>>? pendingList;
+  Completer<void>? pendingCreate;
   Object? listError;
+  Object? createError;
   int listCalls = 0;
 
   @override
@@ -43,7 +48,19 @@ final class _FakeDocumentRepository implements DocumentRepository {
 
   @override
   Future<void> create(Document document) async {
-    throw UnimplementedError();
+    createCalls.add(document);
+    final pending = pendingCreate;
+    if (pending != null) {
+      await pending.future;
+    }
+    final error = createError;
+    if (error != null) {
+      throw error;
+    }
+    if (documents.any((existing) => existing.id == document.id)) {
+      throw DocumentAlreadyExistsException(document.id);
+    }
+    documents.add(document);
   }
 
   @override
@@ -102,10 +119,21 @@ String _updatedLabel([DateTime? updatedAt]) {
   return localizations.formatShortDate((updatedAt ?? _updatedAt).toLocal());
 }
 
+NewDocumentFactory _newDocumentFactory({
+  String id = 'doc-created',
+  DateTime? now,
+}) {
+  return NewDocumentFactory(
+    clock: () => now ?? _updatedAt,
+    idGenerator: (_) => id,
+  );
+}
+
 Future<void> _pumpLibrary(
   WidgetTester tester,
-  DocumentLibraryController controller,
-) async {
+  DocumentLibraryController controller, {
+  NewDocumentFactory? newDocumentFactory,
+}) async {
   tester.view.physicalSize = const Size(800, 1200);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.resetPhysicalSize);
@@ -115,10 +143,27 @@ Future<void> _pumpLibrary(
     MaterialApp(
       theme: NexorTheme.light(),
       home: Scaffold(
-        body: DocumentLibraryPage(controller: controller),
+        body: DocumentLibraryPage(
+          controller: controller,
+          newDocumentFactory: newDocumentFactory,
+        ),
       ),
     ),
   );
+}
+
+Future<void> _openCreateDialog(WidgetTester tester) async {
+  await tester.tap(find.byKey(DocumentLibraryPage.createButtonKey));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _submitTitle(WidgetTester tester, String title) async {
+  await tester.enterText(
+    find.byKey(NewDocumentDialog.titleFieldKey),
+    title,
+  );
+  await tester.tap(find.byKey(NewDocumentDialog.createButtonKey));
+  await tester.pumpAndSettle();
 }
 
 Future<void> _settle(WidgetTester tester) async {
@@ -142,6 +187,7 @@ void main() {
     expect(find.byKey(DocumentLibraryPage.loadingViewKey), findsOneWidget);
     expect(find.text('Loading documents…'), findsOneWidget);
     expect(find.byKey(DocumentLibraryPage.emptyViewKey), findsNothing);
+    expect(find.byKey(DocumentLibraryPage.createButtonKey), findsNothing);
 
     repository.pendingList!.complete(<Document>[]);
     await _settle(tester);
@@ -170,6 +216,8 @@ void main() {
     );
     expect(find.byKey(DocumentLibraryPage.listKey), findsNothing);
     expect(find.byKey(DocumentLibraryPage.retryButtonKey), findsNothing);
+    expect(find.byKey(DocumentLibraryPage.createButtonKey), findsOneWidget);
+    expect(find.text('New document'), findsOneWidget);
   });
 
   testWidgets('lists documents in library order with title and metadata', (
@@ -275,6 +323,7 @@ void main() {
     );
     expect(find.byKey(DocumentLibraryPage.retryButtonKey), findsOneWidget);
     expect(find.text('Recovered Notes'), findsNothing);
+    expect(find.byKey(DocumentLibraryPage.createButtonKey), findsNothing);
 
     repository.listError = null;
     await tester.tap(find.byKey(DocumentLibraryPage.retryButtonKey));
@@ -337,6 +386,7 @@ void main() {
     expect(find.text('Alpha Draft'), findsOneWidget);
     expect(find.text('1 document'), findsOneWidget);
     expect(find.byKey(DocumentLibraryPage.retryButtonKey), findsOneWidget);
+    expect(find.byKey(DocumentLibraryPage.createButtonKey), findsNothing);
 
     repository
       ..listError = null
@@ -386,5 +436,184 @@ void main() {
     await first.refresh();
     await _settle(tester);
     expect(find.text('Stale Library'), findsNothing);
+  });
+
+  testWidgets('creates a new local document from the title prompt', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository();
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      newDocumentFactory: _newDocumentFactory(),
+    );
+    await _settle(tester);
+    expect(find.text('No documents yet'), findsOneWidget);
+
+    await _openCreateDialog(tester);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await _submitTitle(tester, '  Field Notes  ');
+
+    expect(repository.createCalls, hasLength(1));
+    final created = repository.createCalls.single;
+    expect(created.id, 'doc-created');
+    expect(created.metadata.title, 'Field Notes');
+    expect(created.metadata.createdAt, _updatedAt);
+    expect(created.metadata.updatedAt, _updatedAt);
+    expect(created.provenance.source, DocumentSourceType.created);
+    expect(created.sections, hasLength(1));
+    expect(created.sections.single.blocks, isEmpty);
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byKey(DocumentLibraryPage.emptyViewKey), findsNothing);
+    expect(find.byKey(DocumentLibraryPage.listKey), findsOneWidget);
+    expect(find.text('Document library'), findsOneWidget);
+    expect(find.text('1 document'), findsOneWidget);
+    expect(find.text('Field Notes'), findsOneWidget);
+    expect(find.text('Created · Updated ${_updatedLabel()}'), findsOneWidget);
+    expect(find.text('Created "Field Notes"'), findsOneWidget);
+    expect(
+      tester
+          .widget<FloatingActionButton>(
+            find.byKey(DocumentLibraryPage.createButtonKey),
+          )
+          .onPressed,
+      isNotNull,
+    );
+  });
+
+  testWidgets('requires a non-blank title and cancel leaves the library alone',
+      (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository();
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      newDocumentFactory: _newDocumentFactory(),
+    );
+    await _settle(tester);
+    await _openCreateDialog(tester);
+
+    expect(find.widgetWithText(AlertDialog, 'New document'), findsOneWidget);
+    await tester.tap(find.byKey(NewDocumentDialog.createButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Enter a title'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(repository.createCalls, isEmpty);
+
+    await tester.enterText(
+      find.byKey(NewDocumentDialog.titleFieldKey),
+      '  Draft  ',
+    );
+    await tester.tap(find.byKey(NewDocumentDialog.cancelButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(repository.createCalls, isEmpty);
+    expect(find.text('No documents yet'), findsOneWidget);
+    expect(find.text('Draft'), findsNothing);
+  });
+
+  testWidgets('shows a storage error when creation fails and keeps the library',
+      (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document('doc-a', title: 'Alpha Draft'),
+      ],
+    )..createError = const DocumentStorageException('create');
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      newDocumentFactory: _newDocumentFactory(),
+    );
+    await _settle(tester);
+    expect(find.text('Alpha Draft'), findsOneWidget);
+
+    await _openCreateDialog(tester);
+    await _submitTitle(tester, 'Broken Draft');
+
+    expect(repository.createCalls, hasLength(1));
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(
+      find.textContaining("Couldn't save the document to local storage"),
+      findsOneWidget,
+    );
+    expect(find.text('Broken Draft'), findsNothing);
+    expect(find.text('Alpha Draft'), findsOneWidget);
+    expect(find.text('1 document'), findsOneWidget);
+    expect(
+      tester
+          .widget<FloatingActionButton>(
+            find.byKey(DocumentLibraryPage.createButtonKey),
+          )
+          .onPressed,
+      isNotNull,
+    );
+  });
+
+  testWidgets('disables creation while saving and adds the document when done',
+      (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository()
+      ..pendingCreate = Completer<void>();
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      newDocumentFactory: _newDocumentFactory(id: 'doc-queued'),
+    );
+    await _settle(tester);
+
+    await _openCreateDialog(tester);
+    await _submitTitle(tester, 'Queued Notes');
+
+    expect(repository.createCalls, hasLength(1));
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Creating…'), findsOneWidget);
+    expect(
+      tester
+          .widget<FloatingActionButton>(
+            find.byKey(DocumentLibraryPage.createButtonKey),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(find.text('No documents yet'), findsOneWidget);
+
+    repository.pendingCreate!.complete();
+    await _settle(tester);
+
+    expect(find.text('Queued Notes'), findsOneWidget);
+    expect(find.text('Creating…'), findsNothing);
+    expect(find.text('New document'), findsOneWidget);
+    expect(find.text('Created "Queued Notes"'), findsOneWidget);
+    expect(
+      tester
+          .widget<FloatingActionButton>(
+            find.byKey(DocumentLibraryPage.createButtonKey),
+          )
+          .onPressed,
+      isNotNull,
+    );
   });
 }

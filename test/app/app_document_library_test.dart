@@ -16,6 +16,7 @@ import 'package:universal_document_studio/features/documents/domain/text_run.dar
 import 'package:universal_document_studio/features/documents/presentation/document_library_page.dart';
 import 'package:universal_document_studio/features/documents/presentation/document_viewer_page.dart';
 import 'package:universal_document_studio/features/documents/presentation/new_document_dialog.dart';
+import 'package:universal_document_studio/features/documents/presentation/rename_document_dialog.dart';
 import 'package:universal_document_studio/features/settings/data/key_value_settings_repository.dart';
 
 final _createdAt = DateTime.utc(2026, 12, 24, 10, 30);
@@ -150,6 +151,74 @@ void main() {
     expect(find.byType(DocumentViewerPage), findsNothing);
     expect(find.text('Document library'), findsOneWidget);
     expect(find.text('Field Notes'), findsOneWidget);
+  });
+
+  testWidgets('renames a document from the viewer and persists the new title', (
+    tester,
+  ) async {
+    final store = InMemoryFileStore();
+    final repository = FileStoreDocumentRepository(store);
+    final original = _document(
+      'doc-1',
+      title: 'Field Notes',
+      authors: const <String>['Ada Lovelace'],
+    );
+    await repository.create(original);
+    await _pumpApp(tester, repository);
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('document-card-doc-1')),
+    );
+    await _settle(tester);
+    await tester.tap(find.byKey(DocumentViewerPage.renameButtonKey));
+    await tester.pumpAndSettle();
+
+    final titleField = tester.widget<EditableText>(
+      find.descendant(
+        of: find.byKey(RenameDocumentDialog.titleFieldKey),
+        matching: find.byType(EditableText),
+      ),
+    );
+    expect(titleField.controller.text, 'Field Notes');
+
+    await tester.enterText(
+      find.byKey(RenameDocumentDialog.titleFieldKey),
+      '  Archived Notes  ',
+    );
+    await tester.tap(find.byKey(RenameDocumentDialog.renameButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(
+      tester.widget<Text>(find.byKey(DocumentViewerPage.titleKey)).data,
+      'Archived Notes',
+    );
+    expect(find.text('Renamed to "Archived Notes"'), findsOneWidget);
+
+    await tester.tap(find.byType(BackButton));
+    await _settle(tester);
+
+    expect(find.byType(DocumentViewerPage), findsNothing);
+    expect(find.text('Archived Notes'), findsOneWidget);
+    expect(find.text('Field Notes'), findsNothing);
+
+    final persisted = await FileStoreDocumentRepository(store).list();
+    expect(persisted, hasLength(1));
+    final renamed = persisted.single;
+    expect(renamed.id, original.id);
+    expect(renamed.metadata.title, 'Archived Notes');
+    expect(renamed.metadata.authors, original.metadata.authors);
+    expect(renamed.metadata.createdAt, original.metadata.createdAt);
+    expect(renamed.metadata.updatedAt.isUtc, isTrue);
+    expect(
+      renamed.metadata.updatedAt.isBefore(original.metadata.updatedAt),
+      isFalse,
+    );
+    expect(renamed.provenance, original.provenance);
+    expect(
+      renamed.sections.single.blocks.single,
+      original.sections.single.blocks.single,
+    );
   });
 
   testWidgets('refresh action reloads the library from local storage', (

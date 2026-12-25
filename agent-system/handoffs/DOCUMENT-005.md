@@ -82,7 +82,7 @@ Tests added:
 - The FAB is hidden during loading and error/stale-error states and disabled during any mutation (including delete/save, though those have no UI yet).
 - Full library/documents remain in memory; any corrupt/malformed/unsupported-schema file still fails the whole list load; no database/index, migrations, payload-size limit, or performance measurement.
 - `FileSystemFileStore` is app-private but unencrypted; no managed path convention, backup/restore, quota, cache eviction, or SAF import/export.
-- DOCUMENT-005 changes were committed and pushed as `4cb9f94` with separate user authorization; the subsequent DOCUMENT-006 work is uncommitted/unpushed.
+- DOCUMENT-005 changes were committed and pushed as `4cb9f94` with separate user authorization; the subsequent DOCUMENT-006 work was later committed and pushed as `9393629`, and DOCUMENT-007 followed.
 
 ## Documentation and state updated
 

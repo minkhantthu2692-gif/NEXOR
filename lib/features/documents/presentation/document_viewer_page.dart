@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 
 import '../../../design_system/design_system.dart';
 import '../application/document_library_controller.dart';
+import '../application/document_renamer.dart';
 import '../domain/document.dart';
 import '../domain/document_block.dart';
 import '../domain/document_exceptions.dart';
 import '../domain/document_section.dart';
 import 'document_source_display.dart';
+import 'rename_document_dialog.dart';
 
 enum _ViewerStatus { loading, ready, error }
 
@@ -17,10 +19,12 @@ class DocumentViewerPage extends StatefulWidget {
     super.key,
     required this.controller,
     required this.documentId,
+    this.documentRenamer,
   });
 
   final DocumentLibraryController controller;
   final String documentId;
+  final DocumentRenamer? documentRenamer;
 
   static const Key loadingViewKey = Key('document-viewer-loading');
   static const Key errorViewKey = Key('document-viewer-error');
@@ -29,6 +33,8 @@ class DocumentViewerPage extends StatefulWidget {
   static const Key titleKey = Key('document-viewer-title');
   static const Key metadataKey = Key('document-viewer-metadata');
   static const Key emptyContentKey = Key('document-viewer-empty-content');
+  static const Key renameButtonKey = Key('document-viewer-rename-button');
+  static const Key renamingIndicatorKey = Key('document-viewer-renaming');
 
   @override
   State<DocumentViewerPage> createState() => _DocumentViewerPageState();
@@ -39,6 +45,8 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
   Document? _document;
   DocumentException? _error;
   int _loadToken = 0;
+  int _renameToken = 0;
+  bool _isRenaming = false;
 
   @override
   void initState() {
@@ -51,6 +59,8 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller ||
         oldWidget.documentId != widget.documentId) {
+      _renameToken++;
+      _isRenaming = false;
       _document = null;
       _error = null;
       _status = _ViewerStatus.loading;
@@ -61,6 +71,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
   @override
   void dispose() {
     _loadToken++;
+    _renameToken++;
     super.dispose();
   }
 
@@ -90,10 +101,92 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     unawaited(_load());
   }
 
+  Future<void> _rename() async {
+    final document = _document;
+    if (document == null ||
+        _status != _ViewerStatus.ready ||
+        _isRenaming ||
+        widget.controller.status != DocumentLibraryStatus.ready) {
+      return;
+    }
+
+    final title = await showRenameDocumentDialog(
+      context,
+      initialTitle: document.metadata.title,
+    );
+    if (!mounted || title == null) {
+      return;
+    }
+    final normalizedTitle = title.trim();
+    if (normalizedTitle.isEmpty || normalizedTitle == document.metadata.title) {
+      return;
+    }
+
+    final Document renamed;
+    try {
+      renamed = (widget.documentRenamer ?? DocumentRenamer()).rename(
+        document,
+        title: normalizedTitle,
+      );
+    } on DocumentException catch (error) {
+      _showMessage(_describeRenameError(error));
+      return;
+    }
+
+    final token = ++_renameToken;
+    setState(() => _isRenaming = true);
+    final saved = await widget.controller.save(renamed);
+    if (!mounted || token != _renameToken) {
+      return;
+    }
+    setState(() {
+      _isRenaming = false;
+      if (saved) {
+        _document = renamed;
+      }
+    });
+    if (saved) {
+      _showMessage('Renamed to "${renamed.metadata.title}"');
+    } else {
+      _showMessage(_describeRenameError(widget.controller.operationError));
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final canRename = _status == _ViewerStatus.ready &&
+        widget.controller.status == DocumentLibraryStatus.ready;
     return Scaffold(
-      appBar: AppBar(title: const Text('Document')),
+      appBar: AppBar(
+        title: const Text('Document'),
+        actions: [
+          if (canRename)
+            if (_isRenaming)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: NexorSpacing.lg),
+                child: Center(
+                  child: SizedBox.square(
+                    key: DocumentViewerPage.renamingIndicatorKey,
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              )
+            else
+              IconButton(
+                key: DocumentViewerPage.renameButtonKey,
+                tooltip: 'Rename document',
+                onPressed: () => unawaited(_rename()),
+                icon: const Icon(Icons.edit_outlined),
+              ),
+        ],
+      ),
       body: SafeArea(
         top: false,
         child: switch (_status) {
@@ -376,5 +469,21 @@ String _describeViewerError(DocumentException? error) {
     DocumentOperationException() =>
       'The document could not be loaded from local storage. Please try again.',
     _ => 'The document could not be loaded. Please try again.',
+  };
+}
+
+String _describeRenameError(DocumentException? error) {
+  return switch (error) {
+    DocumentNotFoundException() =>
+      'This document is no longer available in local storage.',
+    DocumentStorageException() =>
+      "Couldn't save the new title to local storage. Check storage and try "
+          'again.',
+    InvalidDocumentException() =>
+      "Couldn't rename the document because the title is invalid.",
+    DocumentOperationException() =>
+      "Couldn't rename the document. Please try again.",
+    _ => "Couldn't rename the document. Wait for the library to update and "
+        'try again.',
   };
 }

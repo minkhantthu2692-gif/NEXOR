@@ -88,7 +88,7 @@ Tests added/changed:
 - Full library/documents remain in memory; no database/index, migrations, payload-size limit, or performance measurement.
 - `FileSystemFileStore` is app-private but unencrypted; no managed path convention, backup/restore, quota, cache eviction, or SAF import/export.
 - AppBar refresh remains enabled during loading; the controller ignores requests during mutations and discards stale results via generation tokens.
-- DOCUMENT-004 changes were committed and pushed as `ac396b0` with separate user authorization; the subsequent DOCUMENT-005 work is uncommitted/unpushed.
+- DOCUMENT-004 changes were committed and pushed as `ac396b0` with separate user authorization; the subsequent DOCUMENT-005 work was later committed and pushed as `4cb9f94`.
 
 ## Documentation and state updated
 

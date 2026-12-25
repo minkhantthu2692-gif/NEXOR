@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:universal_document_studio/design_system/design_system.dart';
 import 'package:universal_document_studio/features/documents/application/document_library_controller.dart';
+import 'package:universal_document_studio/features/documents/application/document_renamer.dart';
 import 'package:universal_document_studio/features/documents/application/new_document_factory.dart';
 import 'package:universal_document_studio/features/documents/domain/document.dart';
 import 'package:universal_document_studio/features/documents/domain/document_block.dart';
@@ -16,10 +17,12 @@ import 'package:universal_document_studio/features/documents/domain/text_run.dar
 import 'package:universal_document_studio/features/documents/presentation/document_library_page.dart';
 import 'package:universal_document_studio/features/documents/presentation/document_viewer_page.dart';
 import 'package:universal_document_studio/features/documents/presentation/new_document_dialog.dart';
+import 'package:universal_document_studio/features/documents/presentation/rename_document_dialog.dart';
 
 final _createdAt = DateTime.utc(2026, 12, 24, 10, 30);
 final _importedAt = DateTime.utc(2026, 12, 24, 10, 29, 30);
 final _updatedAt = DateTime.utc(2026, 12, 24, 11, 45);
+final _renamedAt = DateTime.utc(2026, 12, 25, 12);
 
 final class _FakeDocumentRepository implements DocumentRepository {
   _FakeDocumentRepository({List<Document> documents = const <Document>[]})
@@ -27,12 +30,15 @@ final class _FakeDocumentRepository implements DocumentRepository {
 
   final List<Document> documents;
   final List<Document> createCalls = <Document>[];
+  final List<Document> updateCalls = <Document>[];
   final List<String> readCalls = <String>[];
   Completer<List<Document>>? pendingList;
   Completer<void>? pendingCreate;
+  Completer<void>? pendingUpdate;
   Completer<Document>? pendingRead;
   Object? listError;
   Object? createError;
+  Object? updateError;
   Object? readError;
   int listCalls = 0;
 
@@ -86,7 +92,22 @@ final class _FakeDocumentRepository implements DocumentRepository {
 
   @override
   Future<void> update(Document document) async {
-    throw UnimplementedError();
+    updateCalls.add(document);
+    final pending = pendingUpdate;
+    if (pending != null) {
+      await pending.future;
+    }
+    final error = updateError;
+    if (error != null) {
+      throw error;
+    }
+    final index = documents.indexWhere(
+      (existing) => existing.id == document.id,
+    );
+    if (index < 0) {
+      throw DocumentNotFoundException(document.id);
+    }
+    documents[index] = document;
   }
 
   @override
@@ -155,6 +176,7 @@ Future<void> _pumpLibrary(
   WidgetTester tester,
   DocumentLibraryController controller, {
   NewDocumentFactory? newDocumentFactory,
+  DocumentRenamer? documentRenamer,
 }) async {
   tester.view.physicalSize = const Size(800, 1200);
   tester.view.devicePixelRatio = 1.0;
@@ -168,10 +190,15 @@ Future<void> _pumpLibrary(
         body: DocumentLibraryPage(
           controller: controller,
           newDocumentFactory: newDocumentFactory,
+          documentRenamer: documentRenamer,
         ),
       ),
     ),
   );
+}
+
+DocumentRenamer _documentRenamer() {
+  return DocumentRenamer(clock: () => _renamedAt);
 }
 
 Future<void> _openCreateDialog(WidgetTester tester) async {
@@ -203,6 +230,20 @@ Future<void> _tapBack(WidgetTester tester) async {
   await tester.tap(find.byType(BackButton));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 500));
+}
+
+Future<void> _openRenameDialog(WidgetTester tester) async {
+  await tester.tap(find.byKey(DocumentViewerPage.renameButtonKey));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _submitRename(WidgetTester tester, String title) async {
+  await tester.enterText(
+    find.byKey(RenameDocumentDialog.titleFieldKey),
+    title,
+  );
+  await tester.tap(find.byKey(RenameDocumentDialog.renameButtonKey));
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -631,6 +672,229 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(DocumentViewerPage.retryButtonKey), findsOneWidget);
+  });
+
+  testWidgets('renames a document from the viewer and updates the library', (
+    tester,
+  ) async {
+    final document = _document(
+      'doc-a',
+      title: 'Alpha Draft',
+      authors: const <String>['Ada Lovelace'],
+      bodyRuns: const <String>['First run ', 'and second run.'],
+    );
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[document],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentRenamer: _documentRenamer(),
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-a');
+    await _settle(tester);
+
+    expect(find.byKey(DocumentViewerPage.renameButtonKey), findsOneWidget);
+    await _openRenameDialog(tester);
+    expect(find.widgetWithText(AlertDialog, 'Rename document'), findsOneWidget);
+    final titleField = tester.widget<EditableText>(
+      find.descendant(
+        of: find.byKey(RenameDocumentDialog.titleFieldKey),
+        matching: find.byType(EditableText),
+      ),
+    );
+    expect(titleField.controller.text, 'Alpha Draft');
+
+    await _submitRename(tester, '  Revised Title  ');
+
+    expect(repository.updateCalls, hasLength(1));
+    final updated = repository.updateCalls.single;
+    expect(updated.id, 'doc-a');
+    expect(updated.metadata.title, 'Revised Title');
+    expect(updated.metadata.authors, const <String>['Ada Lovelace']);
+    expect(updated.metadata.createdAt, _createdAt);
+    expect(updated.metadata.updatedAt, _renamedAt);
+    expect(
+      updated.sections.single.blocks.single,
+      document.sections.single.blocks.single,
+    );
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(
+      tester.widget<Text>(find.byKey(DocumentViewerPage.titleKey)).data,
+      'Revised Title',
+    );
+    expect(
+      find.text('Imported · Updated ${_updatedLabel(_renamedAt)}'),
+      findsOneWidget,
+    );
+    expect(find.text('Renamed to "Revised Title"'), findsOneWidget);
+    expect(repository.documents.single.metadata.title, 'Revised Title');
+
+    await _tapBack(tester);
+
+    expect(find.byType(DocumentViewerPage), findsNothing);
+    expect(find.text('Revised Title'), findsOneWidget);
+    expect(find.text('Alpha Draft'), findsNothing);
+    expect(
+      find.text('Imported · Updated ${_updatedLabel(_renamedAt)}'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('rename prompt rejects a blank title and cancel keeps the title',
+      (tester) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document('doc-a', title: 'Alpha Draft'),
+      ],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentRenamer: _documentRenamer(),
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-a');
+    await _settle(tester);
+    await _openRenameDialog(tester);
+
+    await tester.enterText(
+      find.byKey(RenameDocumentDialog.titleFieldKey),
+      '   ',
+    );
+    await tester.tap(find.byKey(RenameDocumentDialog.renameButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Enter a title'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(repository.updateCalls, isEmpty);
+
+    await tester.enterText(
+      find.byKey(RenameDocumentDialog.titleFieldKey),
+      'Draft',
+    );
+    await tester.tap(find.byKey(RenameDocumentDialog.cancelButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(repository.updateCalls, isEmpty);
+    expect(
+      tester.widget<Text>(find.byKey(DocumentViewerPage.titleKey)).data,
+      'Alpha Draft',
+    );
+
+    await _openRenameDialog(tester);
+    await _submitRename(tester, '  Alpha Draft  ');
+
+    expect(repository.updateCalls, isEmpty);
+    expect(
+      tester.widget<Text>(find.byKey(DocumentViewerPage.titleKey)).data,
+      'Alpha Draft',
+    );
+  });
+
+  testWidgets('shows a storage error when rename fails and keeps the title', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document('doc-a', title: 'Alpha Draft'),
+      ],
+    )..updateError = const DocumentStorageException('update');
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentRenamer: _documentRenamer(),
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-a');
+    await _settle(tester);
+    await _openRenameDialog(tester);
+    await _submitRename(tester, 'Broken Title');
+
+    expect(repository.updateCalls, hasLength(1));
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(
+      tester.widget<Text>(find.byKey(DocumentViewerPage.titleKey)).data,
+      'Alpha Draft',
+    );
+    expect(
+      find.textContaining("Couldn't save the new title to local storage"),
+      findsOneWidget,
+    );
+    expect(repository.documents.single.metadata.title, 'Alpha Draft');
+    expect(find.byKey(DocumentViewerPage.renameButtonKey), findsOneWidget);
+
+    await _tapBack(tester);
+
+    expect(find.text('Alpha Draft'), findsOneWidget);
+    expect(find.text('Broken Title'), findsNothing);
+  });
+
+  testWidgets('disables the rename action until saving finishes', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document('doc-a', title: 'Alpha Draft'),
+      ],
+    )..pendingUpdate = Completer<void>();
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentRenamer: _documentRenamer(),
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-a');
+    await _settle(tester);
+    await _openRenameDialog(tester);
+    await tester.enterText(
+      find.byKey(RenameDocumentDialog.titleFieldKey),
+      'Queued Title',
+    );
+    await tester.tap(find.byKey(RenameDocumentDialog.renameButtonKey));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(repository.updateCalls, hasLength(1));
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byKey(DocumentViewerPage.renamingIndicatorKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.renameButtonKey), findsNothing);
+    expect(
+      tester.widget<Text>(find.byKey(DocumentViewerPage.titleKey)).data,
+      'Alpha Draft',
+    );
+    expect(repository.documents.single.metadata.title, 'Alpha Draft');
+
+    repository.pendingUpdate!.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.byKey(DocumentViewerPage.renamingIndicatorKey), findsNothing);
+    expect(find.byKey(DocumentViewerPage.renameButtonKey), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(DocumentViewerPage.titleKey)).data,
+      'Queued Title',
+    );
+    expect(repository.documents.single.metadata.title, 'Queued Title');
+    expect(find.text('Renamed to "Queued Title"'), findsOneWidget);
   });
 
   testWidgets('creates a new local document from the title prompt', (

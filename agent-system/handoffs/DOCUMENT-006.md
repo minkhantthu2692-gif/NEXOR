@@ -1,6 +1,6 @@
 # Handoff — DOCUMENT-006
 
-- Status: completed (uncommitted/unpushed; commit/push requires separate user authorization)
+- Status: completed (committed and pushed as `9393629` with explicit user authorization)
 - Agent/tool: opencode
 - Date: 2026-12-25
 
@@ -11,6 +11,7 @@
 - Ready view shows the title, provenance icon/label, localized updated date, authors when present, section titles, and paragraph text with runs joined in order; documents without visible sections show a "No content yet" card. Error states map missing, newer-schema, storage, operation, and fallback failures to non-destructive Retry guidance without exposing paths, IDs, or content. No edit/rename/delete/share/import controls or text fields exist.
 - Library cards now use `ListTile.onTap` plus a trailing chevron to navigate; cards remain openable during a stale-refresh error because `loadDocument` does not require a ready library. Shared provenance label/icon helpers moved to `presentation/document_source_display.dart`.
 - Tests added: 4 page viewer widget tests (load success/back, empty content, storage error/retry, newer-schema guidance) and 1 app integration test (real repository: Home library → viewer content → back); total suite is 220 tests.
+- After handoff, the user authorized "commit, push and continue": `DOCUMENT-006` was committed as `9393629` (`feat: add read-only document viewer (DOCUMENT-006)`) and pushed to `origin/main` with `git -c http.version=HTTP/1.1 push origin main`; work then continued with `DOCUMENT-007`.
 
 ## Files changed
 
@@ -34,7 +35,7 @@
 - `agent-system/state/NEXT_ACTIONS.md`
 - `agent-system/handoffs/DOCUMENT-005.md` (post-push status correction to `4cb9f94`)
 - `agent-system/handoffs/DOCUMENT-006.md` (new)
-- Repository memory restored for `DOCUMENT-004` (pushed as `ac396b0`) and `DOCUMENT-005` (pushed as `4cb9f94`); `main` equals `origin/main`; `DOCUMENT-006` is uncommitted/unpushed.
+- Repository memory restored for `DOCUMENT-004` (pushed as `ac396b0`) and `DOCUMENT-005` (pushed as `4cb9f94`); `main` equals `origin/main`; after the authorized push, `DOCUMENT-006` was committed and pushed as `9393629`.
 
 ## Decisions
 
@@ -51,24 +52,24 @@
 - `C:\flutter\bin\flutter.bat test -r expanded` — passed (220 tests: 215 prior + 4 page viewer tests + 1 app integration test).
 - `C:\flutter\bin\flutter.bat build apk --debug --target-platform android-arm64` — passed in 15.1s; `build/app/outputs/flutter-apk/app-debug.apk` is 100,435,895 bytes.
 - `adb devices -l` (via `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`) — no device/emulator attached; installation/on-device run not performed.
-- Git final check: HEAD `4cb9f94` (`main...origin/main`), with `DOCUMENT-006` changes present only in the working tree (uncommitted/unpushed).
+- Git: `DOCUMENT-006` was validated uncommitted; after handoff the user authorized commit/push, and it was committed as `9393629` and pushed to `origin/main` (`main` equals `origin/main` at `9393629` when `DOCUMENT-007` began).
 
 ## Known limitations / blockers
 
-- Viewer is read-only and paragraph-only: no editor, rename/delete, import/export/share, table of contents, section/page navigation, search, zoom, annotations, AI, or cloud sync.
+- As delivered by DOCUMENT-006, the viewer is read-only and paragraph-only: no editor, rename/delete, import/export/share, table of contents, section/page navigation, search, zoom, annotations, AI, or cloud sync. Title rename was later added by DOCUMENT-007.
 - The viewer loads once on open and on Retry; it does not auto-refresh if the document changes while open.
 - Full-screen route hides the shell navigation; no router/deep link/keyboard or layout customization.
 - Empty paragraphs are skipped; documents with no visible sections show empty-content guidance.
 - Full document library is loaded into memory; no database/index, migrations, payload-size limits, or additional block types.
 - No Android device/emulator was attached; on-device behavior is unvalidated. Android builds took 15.1s after prior successful builds; Gradle/Maven issues remain environment-related.
-- Remote CI status through `4cb9f94` was not verified.
-- `DOCUMENT-006` changes remain uncommitted and unpushed pending separate user authorization.
+- Remote CI status through `9393629` was not verified.
+- `DOCUMENT-006` was committed and pushed as `9393629` after handoff; the subsequent `DOCUMENT-007` work is uncommitted/unpushed.
 
 ## Documentation and state updated
 
 - Updated `README.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/TECH_STACK.md`, `docs/SECURITY.md`, and `docs/DESIGN_SYSTEM.md` for the viewer and current status.
 - Added `docs/decisions/ADR-019-read-only-document-viewer.md`.
-- Updated all `agent-system/state/*` files: recorded `DOCUMENT-004`/`DOCUMENT-005` pushes, `DOCUMENT-006` complete but uncommitted/unpushed, total test count 220, build result, viewer behavior/limitations, and suggested `DOCUMENT-007`.
+- Updated all `agent-system/state/*` files: recorded `DOCUMENT-004`/`DOCUMENT-005` pushes, `DOCUMENT-006` complete but uncommitted/unpushed at handoff, total test count 220, build result, viewer behavior/limitations, and suggested `DOCUMENT-007`. After the authorized push, later state updates record `DOCUMENT-006` pushed at `9393629` and `DOCUMENT-007` completion (uncommitted/unpushed).
 - Corrected `agent-system/handoffs/DOCUMENT-005.md` to reflect its commit/push as `4cb9f94`.
 
 ## Remaining work within this task

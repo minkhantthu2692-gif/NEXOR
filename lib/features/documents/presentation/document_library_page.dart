@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../design_system/design_system.dart';
 import '../application/document_library_controller.dart';
+import '../application/document_renamer.dart';
 import '../application/new_document_factory.dart';
 import '../domain/document.dart';
 import '../domain/document_exceptions.dart';
@@ -15,17 +16,19 @@ import 'new_document_dialog.dart';
 ///
 /// Shows the loading, error, empty, and list states of a
 /// [DocumentLibraryController], supports creating a new local document from a
-/// title prompt, and opens a read-only viewer for a selected document. It does
-/// not edit, delete, or import documents.
+/// title prompt, and opens a document viewer that can rename the selected
+/// document. It does not edit content, delete, or import documents.
 class DocumentLibraryPage extends StatefulWidget {
   const DocumentLibraryPage({
     super.key,
     required this.controller,
     this.newDocumentFactory,
+    this.documentRenamer,
   });
 
   final DocumentLibraryController controller;
   final NewDocumentFactory? newDocumentFactory;
+  final DocumentRenamer? documentRenamer;
 
   static const Key loadingViewKey = Key('document-library-loading');
   static const Key emptyViewKey = Key('document-library-empty');
@@ -77,6 +80,7 @@ class _DocumentLibraryPageState extends State<DocumentLibraryPage> {
         builder: (_) => DocumentViewerPage(
           controller: widget.controller,
           documentId: document.id,
+          documentRenamer: widget.documentRenamer,
         ),
       ),
     );

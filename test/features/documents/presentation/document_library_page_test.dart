@@ -473,6 +473,53 @@ bool _isPageButtonEnabled(WidgetTester tester, Key key) {
   return tester.widget<IconButton>(find.byKey(key)).onPressed != null;
 }
 
+Future<void> _openZoomMenu(WidgetTester tester) async {
+  await tester.tap(find.byKey(DocumentViewerPage.zoomButtonKey));
+  await tester.pumpAndSettle();
+}
+
+String _zoomTooltip(WidgetTester tester) {
+  return tester
+      .widget<IconButton>(find.byKey(DocumentViewerPage.zoomButtonKey))
+      .tooltip!;
+}
+
+int _zoomPercent(WidgetTester tester) {
+  final digits = _zoomTooltip(tester).replaceAll(RegExp(r'[^0-9]'), '');
+  return int.parse(digits);
+}
+
+double _paragraphFontSize(WidgetTester tester, String paragraphId) {
+  final context = tester.element(
+    find.byKey(ValueKey<String>('document-viewer-paragraph-$paragraphId')),
+  );
+  return MediaQuery.of(context).textScaler.scale(16);
+}
+
+Future<void> _tapZoomIn(WidgetTester tester) async {
+  await _openZoomMenu(tester);
+  await tester.tap(find.byKey(DocumentViewerPage.zoomInButtonKey));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tapZoomOut(WidgetTester tester) async {
+  await _openZoomMenu(tester);
+  await tester.tap(find.byKey(DocumentViewerPage.zoomOutButtonKey));
+  await tester.pumpAndSettle();
+}
+
+bool _isMenuItemEnabled(WidgetTester tester, Key key) {
+  return tester.widget<MenuItemButton>(find.byKey(key)).onPressed != null;
+}
+
+bool _isFitOptionSelected(WidgetTester tester, Key key) {
+  final icon = find.descendant(
+    of: find.byKey(key),
+    matching: find.byType(Icon),
+  );
+  return tester.widget<Icon>(icon).icon == Icons.check;
+}
+
 void main() {
   testWidgets('shows a loading state until the initial load completes', (
     tester,
@@ -1661,6 +1708,299 @@ void main() {
       _isPageButtonEnabled(tester, DocumentViewerPage.nextPageButtonKey),
       isFalse,
     );
+    expect(repository.updateCalls, isEmpty);
+    expect(repository.deleteCalls, isEmpty);
+  });
+
+  testWidgets('shows zoom controls only while ready content is visible', (
+    tester,
+  ) async {
+    final loaded = _document('doc-a', title: 'Zoom Loading');
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        loaded,
+        _document(
+          'doc-empty',
+          title: 'Blank Draft',
+          source: DocumentSourceType.created,
+          sections: <DocumentSection>[
+            DocumentSection(
+              id: 'section-empty',
+              blocks: const <DocumentBlock>[],
+            ),
+          ],
+        ),
+        _document('doc-error', title: 'Error Draft'),
+      ],
+    )..pendingRead = Completer<Document>();
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-a');
+
+    expect(find.byKey(DocumentViewerPage.loadingViewKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.zoomButtonKey), findsNothing);
+
+    repository.pendingRead!.complete(loaded);
+    repository.pendingRead = null;
+    await _settle(tester);
+
+    expect(find.byKey(DocumentViewerPage.zoomButtonKey), findsOneWidget);
+
+    await _tapBack(tester);
+    await _openDocumentCard(tester, 'doc-empty');
+    await _settle(tester);
+
+    expect(find.byKey(DocumentViewerPage.emptyContentKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.zoomButtonKey), findsNothing);
+
+    await _tapBack(tester);
+    repository
+      ..pendingRead = null
+      ..readError = const DocumentStorageException('read');
+    await _openDocumentCard(tester, 'doc-error');
+    await _settle(tester);
+
+    expect(find.byKey(DocumentViewerPage.errorViewKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.zoomButtonKey), findsNothing);
+  });
+
+  testWidgets('zooms viewer content in and out from the zoom menu', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[_document('doc-zoom', title: 'Zoom Notes')],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-zoom');
+    await _settle(tester);
+
+    expect(_zoomTooltip(tester), 'Zoom and layout, 100%');
+    expect(_paragraphFontSize(tester, 'block-doc-zoom'), 16);
+
+    await _openZoomMenu(tester);
+
+    expect(find.text('Zoom 100%'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(DocumentViewerPage.zoomPercentKey)).data,
+      'Zoom 100%',
+    );
+    expect(find.text('Zoom out'), findsOneWidget);
+    expect(find.text('Zoom in'), findsOneWidget);
+    expect(find.text('Fit width'), findsOneWidget);
+    expect(find.text('Fit height'), findsOneWidget);
+    expect(
+      _isFitOptionSelected(tester, DocumentViewerPage.fitWidthButtonKey),
+      isTrue,
+    );
+    expect(
+      _isFitOptionSelected(tester, DocumentViewerPage.fitHeightButtonKey),
+      isFalse,
+    );
+    expect(
+      _isMenuItemEnabled(tester, DocumentViewerPage.zoomInButtonKey),
+      isTrue,
+    );
+    expect(
+      _isMenuItemEnabled(tester, DocumentViewerPage.zoomOutButtonKey),
+      isTrue,
+    );
+
+    await tester.tap(find.byKey(DocumentViewerPage.zoomInButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(_zoomTooltip(tester), 'Zoom and layout, 125%');
+    expect(_paragraphFontSize(tester, 'block-doc-zoom'), 20);
+    expect(find.text('Body of doc-zoom'), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.readingProgressKey), findsOneWidget);
+
+    await _tapZoomOut(tester);
+
+    expect(_zoomTooltip(tester), 'Zoom and layout, 100%');
+    expect(_paragraphFontSize(tester, 'block-doc-zoom'), 16);
+
+    await _tapZoomOut(tester);
+
+    expect(_zoomTooltip(tester), 'Zoom and layout, 75%');
+    expect(_paragraphFontSize(tester, 'block-doc-zoom'), 12);
+    expect(find.byKey(DocumentViewerPage.pageNavigationBarKey), findsNothing);
+    expect(repository.updateCalls, isEmpty);
+    expect(repository.deleteCalls, isEmpty);
+  });
+
+  testWidgets('clamps viewer zoom between 50% and 200%', (tester) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[_document('doc-zoom', title: 'Zoom Notes')],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-zoom');
+    await _settle(tester);
+
+    for (var index = 0; index < 4; index++) {
+      await _tapZoomIn(tester);
+    }
+
+    expect(_zoomTooltip(tester), 'Zoom and layout, 200%');
+    expect(_paragraphFontSize(tester, 'block-doc-zoom'), 32);
+
+    await _openZoomMenu(tester);
+
+    expect(
+      _isMenuItemEnabled(tester, DocumentViewerPage.zoomInButtonKey),
+      isFalse,
+    );
+    expect(
+      _isMenuItemEnabled(tester, DocumentViewerPage.zoomOutButtonKey),
+      isTrue,
+    );
+    expect(
+      _isFitOptionSelected(tester, DocumentViewerPage.fitWidthButtonKey),
+      isFalse,
+    );
+    expect(
+      _isFitOptionSelected(tester, DocumentViewerPage.fitHeightButtonKey),
+      isFalse,
+    );
+
+    await tester.tap(find.byKey(DocumentViewerPage.zoomOutButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(_zoomTooltip(tester), 'Zoom and layout, 175%');
+
+    for (var index = 0; index < 5; index++) {
+      await _tapZoomOut(tester);
+    }
+
+    expect(_zoomTooltip(tester), 'Zoom and layout, 50%');
+    expect(_paragraphFontSize(tester, 'block-doc-zoom'), 8);
+
+    await _openZoomMenu(tester);
+
+    expect(
+      _isMenuItemEnabled(tester, DocumentViewerPage.zoomOutButtonKey),
+      isFalse,
+    );
+    expect(
+      _isMenuItemEnabled(tester, DocumentViewerPage.zoomInButtonKey),
+      isTrue,
+    );
+    await tester.tap(find.byKey(DocumentViewerPage.fitWidthButtonKey));
+    await tester.pumpAndSettle();
+    expect(_zoomTooltip(tester), 'Zoom and layout, 100%');
+  });
+
+  testWidgets(
+      'fit width resets zoom and fit height fits long content to the '
+      'viewport', (tester) async {
+    final longDocument = _document(
+      'doc-long',
+      title: 'Long Notes',
+      sections: <DocumentSection>[_longSection('sec-a', 'Overview')],
+    );
+    final shortDocument = _document('doc-short', title: 'Short Notes');
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[longDocument, shortDocument],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-long');
+    await _settle(tester);
+
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byKey(DocumentViewerPage.contentKey),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(scrollable.position.maxScrollExtent, greaterThan(0));
+    _expectReadingProgress(tester, 0);
+
+    await _tapZoomIn(tester);
+    await _tapZoomIn(tester);
+
+    expect(_zoomTooltip(tester), 'Zoom and layout, 150%');
+
+    await _openZoomMenu(tester);
+    await tester.tap(find.byKey(DocumentViewerPage.fitWidthButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(_zoomTooltip(tester), 'Zoom and layout, 100%');
+    expect(_paragraphFontSize(tester, 'sec-a-block-0'), 16);
+
+    await _openZoomMenu(tester);
+
+    expect(
+      _isFitOptionSelected(tester, DocumentViewerPage.fitWidthButtonKey),
+      isTrue,
+    );
+    expect(
+      _isFitOptionSelected(tester, DocumentViewerPage.fitHeightButtonKey),
+      isFalse,
+    );
+    expect(
+      find.text('Zoom 100%', skipOffstage: false),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(DocumentViewerPage.fitHeightButtonKey));
+    await tester.pumpAndSettle();
+
+    final fitPercent = _zoomPercent(tester);
+    expect(fitPercent, lessThan(100));
+    expect(fitPercent, greaterThanOrEqualTo(50));
+    expect(scrollable.position.maxScrollExtent, 0);
+    _expectReadingProgress(tester, 1);
+    _expectCurrentSectionTitle(tester, 'Overview');
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(
+              const ValueKey<String>('document-viewer-paragraph-sec-a-block-0'),
+            ),
+          )
+          .data,
+      'Overview paragraph 0',
+    );
+
+    await _openZoomMenu(tester);
+
+    expect(
+      _isFitOptionSelected(tester, DocumentViewerPage.fitHeightButtonKey),
+      isTrue,
+    );
+    expect(find.text('Zoom $fitPercent%'), findsOneWidget);
+
+    await _openZoomMenu(tester);
+    await _tapBack(tester);
+    await _openDocumentCard(tester, 'doc-short');
+    await _settle(tester);
+
+    expect(_zoomTooltip(tester), 'Zoom and layout, 100%');
+
+    await _openZoomMenu(tester);
+    await tester.tap(find.byKey(DocumentViewerPage.fitHeightButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(_zoomTooltip(tester), 'Zoom and layout, 100%');
+    expect(find.text('Body of doc-short'), findsOneWidget);
+    _expectReadingProgress(tester, 1);
     expect(repository.updateCalls, isEmpty);
     expect(repository.deleteCalls, isEmpty);
   });

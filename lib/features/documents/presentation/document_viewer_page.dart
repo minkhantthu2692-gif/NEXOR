@@ -17,6 +17,8 @@ import 'rename_document_dialog.dart';
 
 enum _ViewerStatus { loading, ready, error }
 
+enum _ViewerLayoutMode { fitWidth, fitHeight, custom }
+
 class DocumentViewerPage extends StatefulWidget {
   const DocumentViewerPage({
     super.key,
@@ -43,6 +45,12 @@ class DocumentViewerPage extends StatefulWidget {
   static const Key metadataKey = Key('document-viewer-metadata');
   static const Key emptyContentKey = Key('document-viewer-empty-content');
   static const Key searchButtonKey = Key('document-viewer-search-button');
+  static const Key zoomButtonKey = Key('document-viewer-zoom-button');
+  static const Key zoomPercentKey = Key('document-viewer-zoom-percent');
+  static const Key zoomInButtonKey = Key('document-viewer-zoom-in');
+  static const Key zoomOutButtonKey = Key('document-viewer-zoom-out');
+  static const Key fitWidthButtonKey = Key('document-viewer-zoom-fit-width');
+  static const Key fitHeightButtonKey = Key('document-viewer-zoom-fit-height');
   static const Key searchFieldKey = Key('document-viewer-search-field');
   static const Key searchClearButtonKey = Key('document-viewer-search-clear');
   static const Key searchPreviousButtonKey =
@@ -90,6 +98,14 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
   String _searchQuery = '';
   List<_SearchOccurrence> _searchOccurrences = const <_SearchOccurrence>[];
   int _currentMatchIndex = -1;
+  double _zoom = _minZoomFactor;
+  _ViewerLayoutMode _layoutMode = _ViewerLayoutMode.fitWidth;
+  bool _pendingFitHeight = false;
+  final GlobalKey _contentColumnKey = GlobalKey();
+
+  static const double _minZoomFactor = 0.5;
+  static const double _maxZoomFactor = 2.0;
+  static const double _zoomStep = 0.25;
 
   @override
   void initState() {
@@ -113,6 +129,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       _searchQuery = '';
       _searchOccurrences = const <_SearchOccurrence>[];
       _currentMatchIndex = -1;
+      _resetZoom();
       _document = null;
       _sectionKeys.clear();
       _paragraphKeys.clear();
@@ -150,6 +167,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       _currentPageId = null;
       _pendingPageId = null;
       _readingProgress = 0;
+      _resetZoom();
       if (document == null) {
         _error = widget.controller.operationError;
         _status = _ViewerStatus.error;
@@ -186,6 +204,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       _searchQuery = '';
       _searchOccurrences = const <_SearchOccurrence>[];
       _currentMatchIndex = -1;
+      _resetZoom();
       _paragraphKeys.clear();
       _currentSectionId = null;
       _currentPageId = null;
@@ -622,6 +641,198 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     );
   }
 
+  void _resetZoom() {
+    _zoom = 1.0;
+    _layoutMode = _ViewerLayoutMode.fitWidth;
+    _pendingFitHeight = false;
+  }
+
+  int get _zoomPercent => (_zoom * 100).round();
+
+  void _zoomIn() {
+    if (_zoom >= _maxZoomFactor) {
+      return;
+    }
+    final next =
+        (_zoom + _zoomStep).clamp(_minZoomFactor, _maxZoomFactor).toDouble();
+    setState(() {
+      _zoom = next;
+      _layoutMode = _ViewerLayoutMode.custom;
+    });
+    _refreshScrollStateAfterLayout();
+  }
+
+  void _zoomOut() {
+    if (_zoom <= _minZoomFactor) {
+      return;
+    }
+    final next =
+        (_zoom - _zoomStep).clamp(_minZoomFactor, _maxZoomFactor).toDouble();
+    setState(() {
+      _zoom = next;
+      _layoutMode = _ViewerLayoutMode.custom;
+    });
+    _refreshScrollStateAfterLayout();
+  }
+
+  void _fitToWidth() {
+    if (_zoom == 1.0 && _layoutMode == _ViewerLayoutMode.fitWidth) {
+      return;
+    }
+    setState(() {
+      _resetZoom();
+    });
+    _refreshScrollStateAfterLayout();
+  }
+
+  void _fitToHeight() {
+    if (_status != _ViewerStatus.ready ||
+        _document == null ||
+        !_scrollController.hasClients) {
+      return;
+    }
+    setState(() {
+      _zoom = 1.0;
+      _layoutMode = _ViewerLayoutMode.fitHeight;
+      _pendingFitHeight = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _applyFitToHeight());
+  }
+
+  void _applyFitToHeight() {
+    if (!mounted || !_pendingFitHeight) {
+      return;
+    }
+    _pendingFitHeight = false;
+    final columnContext = _contentColumnKey.currentContext;
+    if (columnContext == null ||
+        !columnContext.mounted ||
+        !_scrollController.hasClients) {
+      return;
+    }
+    final renderObject = columnContext.findRenderObject();
+    if (renderObject is! RenderBox ||
+        !renderObject.attached ||
+        !renderObject.hasSize) {
+      return;
+    }
+    final viewportHeight = _scrollController.position.viewportDimension;
+    final contentHeight =
+        renderObject.size.height + NexorSpacing.xl + NexorSpacing.huge;
+    if (viewportHeight <= 0 || contentHeight <= 0) {
+      return;
+    }
+    final fit =
+        (viewportHeight / contentHeight).clamp(_minZoomFactor, 1.0).toDouble();
+    _pendingFitHeight = false;
+    if (fit == _zoom) {
+      _refreshScrollStateAfterLayout();
+      return;
+    }
+    setState(() => _zoom = fit);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _settleFitToHeight(4);
+    });
+  }
+
+  void _settleFitToHeight(int remaining) {
+    if (!mounted ||
+        _layoutMode != _ViewerLayoutMode.fitHeight ||
+        !_scrollController.hasClients) {
+      return;
+    }
+    final position = _scrollController.position;
+    if (!position.hasContentDimensions || !position.hasViewportDimension) {
+      return;
+    }
+    final overflow = position.maxScrollExtent;
+    if (overflow <= 0.5 || remaining <= 0 || _zoom <= _minZoomFactor) {
+      _refreshScrollStateAfterLayout();
+      return;
+    }
+    final totalHeight = overflow + position.viewportDimension;
+    final next = (_zoom * position.viewportDimension / totalHeight)
+        .clamp(_minZoomFactor, _zoom)
+        .toDouble();
+    if (next >= _zoom) {
+      _refreshScrollStateAfterLayout();
+      return;
+    }
+    setState(() => _zoom = next);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _settleFitToHeight(remaining - 1);
+    });
+  }
+
+  Widget _buildZoomAction() {
+    final theme = Theme.of(context);
+    final layoutMode = _layoutMode;
+    return MenuAnchor(
+      menuChildren: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            NexorSpacing.md,
+            NexorSpacing.sm,
+            NexorSpacing.md,
+            NexorSpacing.xs,
+          ),
+          child: Text(
+            'Zoom $_zoomPercent%',
+            key: DocumentViewerPage.zoomPercentKey,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        MenuItemButton(
+          key: DocumentViewerPage.zoomOutButtonKey,
+          onPressed: _zoom <= _minZoomFactor ? null : _zoomOut,
+          leadingIcon: const Icon(Icons.zoom_out),
+          child: const Text('Zoom out'),
+        ),
+        MenuItemButton(
+          key: DocumentViewerPage.zoomInButtonKey,
+          onPressed: _zoom >= _maxZoomFactor ? null : _zoomIn,
+          leadingIcon: const Icon(Icons.zoom_in),
+          child: const Text('Zoom in'),
+        ),
+        const Divider(height: 1),
+        MenuItemButton(
+          key: DocumentViewerPage.fitWidthButtonKey,
+          onPressed: _fitToWidth,
+          leadingIcon: Icon(
+            layoutMode == _ViewerLayoutMode.fitWidth
+                ? Icons.check
+                : Icons.fit_screen_outlined,
+          ),
+          child: const Text('Fit width'),
+        ),
+        MenuItemButton(
+          key: DocumentViewerPage.fitHeightButtonKey,
+          onPressed: _fitToHeight,
+          leadingIcon: Icon(
+            layoutMode == _ViewerLayoutMode.fitHeight
+                ? Icons.check
+                : Icons.fit_screen,
+          ),
+          child: const Text('Fit height'),
+        ),
+      ],
+      builder: (context, controller, _) => IconButton(
+        key: DocumentViewerPage.zoomButtonKey,
+        tooltip: 'Zoom and layout, $_zoomPercent%',
+        onPressed: () {
+          if (controller.isOpen) {
+            controller.close();
+          } else {
+            controller.open();
+          }
+        },
+        icon: const Icon(Icons.aspect_ratio),
+      ),
+    );
+  }
+
   List<Widget> _buildActions() {
     if (_status != _ViewerStatus.ready) {
       return const <Widget>[];
@@ -660,6 +871,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
           onPressed: () => unawaited(_openContents()),
           icon: const Icon(Icons.toc),
         ),
+      if (hasContents) _buildZoomAction(),
       if (canMutate) ...[
         IconButton(
           key: DocumentViewerPage.renameButtonKey,
@@ -736,6 +948,8 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
                     paragraphKeys: _paragraphKeys,
                     searchQuery: _searchQuery,
                     currentSearchOccurrence: _currentSearchOccurrence,
+                    zoom: _zoom,
+                    columnKey: _contentColumnKey,
                   ),
                 ),
                 if (pageTargets.length > 1)
@@ -877,6 +1091,8 @@ class _ViewerContent extends StatelessWidget {
     required this.paragraphKeys,
     required this.searchQuery,
     required this.currentSearchOccurrence,
+    required this.zoom,
+    required this.columnKey,
   });
 
   final Document document;
@@ -885,6 +1101,8 @@ class _ViewerContent extends StatelessWidget {
   final Map<String, GlobalKey> paragraphKeys;
   final String searchQuery;
   final _SearchOccurrence? currentSearchOccurrence;
+  final double zoom;
+  final GlobalKey columnKey;
 
   @override
   Widget build(BuildContext context) {
@@ -897,75 +1115,83 @@ class _ViewerContent extends StatelessWidget {
       metadata.updatedAt.toLocal(),
     );
     final sections = _visibleSections(document.sections);
+    final mediaQuery = MediaQuery.of(context);
+    final textScaler = TextScaler.linear(
+      mediaQuery.textScaler.scale(16) / 16 * zoom,
+    );
 
-    return SingleChildScrollView(
-      key: DocumentViewerPage.contentKey,
-      controller: scrollController,
-      padding: const EdgeInsets.fromLTRB(
-        NexorSpacing.xl,
-        NexorSpacing.xl,
-        NexorSpacing.xl,
-        NexorSpacing.huge,
-      ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  metadata.title,
-                  key: DocumentViewerPage.titleKey,
-                  style: theme.textTheme.headlineSmall,
-                ),
-              ),
-              const SizedBox(height: NexorSpacing.sm),
-              Row(
-                children: [
-                  Icon(
-                    documentSourceIcon(provenance.source),
-                    size: 18,
-                    color: colorScheme.onSurfaceVariant,
+    return MediaQuery(
+      data: mediaQuery.copyWith(textScaler: textScaler),
+      child: SingleChildScrollView(
+        key: DocumentViewerPage.contentKey,
+        controller: scrollController,
+        padding: const EdgeInsets.fromLTRB(
+          NexorSpacing.xl,
+          NexorSpacing.xl,
+          NexorSpacing.xl,
+          NexorSpacing.huge,
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: Column(
+              key: columnKey,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    metadata.title,
+                    key: DocumentViewerPage.titleKey,
+                    style: theme.textTheme.headlineSmall,
                   ),
-                  const SizedBox(width: NexorSpacing.xs),
-                  Expanded(
-                    child: Text(
-                      '${documentSourceLabel(provenance.source)} · '
-                      'Updated $updated',
-                      key: DocumentViewerPage.metadataKey,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(height: NexorSpacing.sm),
+                Row(
+                  children: [
+                    Icon(
+                      documentSourceIcon(provenance.source),
+                      size: 18,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: NexorSpacing.xs),
+                    Expanded(
+                      child: Text(
+                        '${documentSourceLabel(provenance.source)} · '
+                        'Updated $updated',
+                        key: DocumentViewerPage.metadataKey,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                       ),
+                    ),
+                  ],
+                ),
+                if (authors.isNotEmpty) ...[
+                  const SizedBox(height: NexorSpacing.xs),
+                  Text(
+                    authors,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ],
-              ),
-              if (authors.isNotEmpty) ...[
-                const SizedBox(height: NexorSpacing.xs),
-                Text(
-                  authors,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
+                const SizedBox(height: NexorSpacing.xxl),
+                if (sections.isEmpty)
+                  const _EmptyContentCard()
+                else
+                  for (var index = 0; index < sections.length; index++) ...[
+                    if (index > 0) const SizedBox(height: NexorSpacing.xl),
+                    _SectionView(
+                      key: sectionKeys[sections[index].id],
+                      section: sections[index],
+                      paragraphKeys: paragraphKeys,
+                      searchQuery: searchQuery,
+                      currentSearchOccurrence: currentSearchOccurrence,
+                    ),
+                  ],
               ],
-              const SizedBox(height: NexorSpacing.xxl),
-              if (sections.isEmpty)
-                const _EmptyContentCard()
-              else
-                for (var index = 0; index < sections.length; index++) ...[
-                  if (index > 0) const SizedBox(height: NexorSpacing.xl),
-                  _SectionView(
-                    key: sectionKeys[sections[index].id],
-                    section: sections[index],
-                    paragraphKeys: paragraphKeys,
-                    searchQuery: searchQuery,
-                    currentSearchOccurrence: currentSearchOccurrence,
-                  ),
-                ],
-            ],
+            ),
           ),
         ),
       ),

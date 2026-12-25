@@ -60,7 +60,7 @@
 
 ## Known limitations / blockers
 
-- Rename is title-only and content remains read-only; no content editing, delete UI (deletion was later added by DOCUMENT-008), import/export/share, section/page navigation, TOC, search, zoom, annotations, AI, or cloud sync.
+- Rename is title-only and content remains read-only; no content editing, delete UI (deletion was later added by DOCUMENT-008), import/export/share, section/page navigation, TOC (minimal titled-section table of contents was later added by DOCUMENT-009), search, zoom, annotations, AI, or cloud sync.
 - Rename is unavailable when the library is not ready (loading/error/stale-refresh), including retained-card viewing after a failed refresh; returning to Home and retrying restores it.
 - Unchanged titles are a no-op. Saving is not optimistic; the new title appears only after `save` succeeds.
 - Leaving the viewer while a rename save is pending still lets the controller complete and update the library, but the disposed viewer shows no local feedback. No external-writer conflict detection exists; mutations serialize only within one controller instance.

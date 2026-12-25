@@ -1,6 +1,6 @@
 # Handoff — DOCUMENT-008
 
-- Status: completed (uncommitted/unpushed; commit/push requires separate user authorization)
+- Status: completed (committed and pushed as `e52a4ee` with user authorization; contents navigation followed in `DOCUMENT-009`)
 - Agent/tool: opencode
 - Date: 2026-12-25
 
@@ -35,7 +35,7 @@
 - `agent-system/state/NEXT_ACTIONS.md`
 - `agent-system/handoffs/DOCUMENT-007.md` (post-push status correction to `5ada3ed`)
 - `agent-system/handoffs/DOCUMENT-008.md` (new)
-- Repository memory: `DOCUMENT-006` was already pushed as `9393629`; before this task, `DOCUMENT-007` was committed and pushed as `5ada3ed` (`9393629..5ada3ed`) with the user's "commit, push and continue" authorization. `DOCUMENT-008` is the continued task and is uncommitted/unpushed.
+- Repository memory: `DOCUMENT-006` was already pushed as `9393629`; before this task, `DOCUMENT-007` was committed and pushed as `5ada3ed` (`9393629..5ada3ed`) with the user's "commit, push and continue" authorization. `DOCUMENT-008` was the continued task and was later committed as `e52a4ee` and pushed to `origin/main` (`5ada3ed..e52a4ee`) after the user's "continue, commit and push" instruction; `DOCUMENT-009` followed.
 
 ## Decisions
 
@@ -62,7 +62,7 @@
 - Leaving the viewer while a delete request is pending still lets the controller finish and update the library, but the disposed viewer shows no local feedback. A missing file or storage failure keeps the viewer open with typed guidance.
 - The viewer still loads once on open/Retry and does not live-refresh external storage changes; content remains read-only with no content editor/import controls.
 - Full library remains in memory; no database/index, migrations, or payload-size limits. No Android device/emulator was attached, so on-device behavior is unvalidated. Remote CI status through `5ada3ed` was not verified.
-- `DOCUMENT-008` changes remain uncommitted and unpushed pending separate user authorization.
+- `DOCUMENT-008` was later committed and pushed as `e52a4ee` (`5ada3ed..e52a4ee`) with separate user authorization. Remote CI status through `e52a4ee` was not verified.
 
 ## Documentation and state updated
 
@@ -70,6 +70,7 @@
 - Updated `README.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/TECH_STACK.md`, `docs/SECURITY.md`, and `docs/DESIGN_SYSTEM.md` for the delete flow and current status.
 - Updated all `agent-system/state/*` files: recorded `DOCUMENT-007` push at `5ada3ed`, `DOCUMENT-008` complete but uncommitted/unpushed, total test count 234, build result, delete behavior/limitations, and suggested `DOCUMENT-009`.
 - Corrected `agent-system/handoffs/DOCUMENT-007.md` to reflect its commit/push as `5ada3ed`.
+- After the later authorized push, state records were corrected to show `DOCUMENT-008` at `e52a4ee` and `DOCUMENT-009` as the completed uncommitted task.
 
 ## Remaining work within this task
 

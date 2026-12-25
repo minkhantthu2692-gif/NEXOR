@@ -45,4 +45,4 @@ Reusing `DocumentLibraryController.delete` keeps hard deletion, serialized mutat
 - `flutter test -r compact`: passed, 234 tests (229 prior + 4 page delete widget tests + 1 app delete integration test).
 - `flutter build apk --debug --target-platform android-arm64`: passed in 22.3s, producing `build/app/outputs/flutter-apk/app-debug.apk` (100,446,079 bytes).
 - No Android device/emulator was attached, so installation and on-device runtime behavior were not validated; remote CI was not verified from this environment.
-- Before this task began, the user authorized "commit, push and continue"; DOCUMENT-007 was committed as `5ada3ed` and pushed to `origin/main` (`9393629..5ada3ed`). DOCUMENT-008 is the continued task and remains uncommitted/unpushed.
+- Before this task began, the user authorized "commit, push and continue"; DOCUMENT-007 was committed as `5ada3ed` and pushed to `origin/main` (`9393629..5ada3ed`). DOCUMENT-008 was the continued task; on a later "continue, commit and push" instruction it was committed as `e52a4ee` and pushed to `origin/main` (`5ada3ed..e52a4ee`).

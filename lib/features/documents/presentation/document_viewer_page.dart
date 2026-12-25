@@ -34,6 +34,8 @@ class DocumentViewerPage extends StatefulWidget {
   static const Key titleKey = Key('document-viewer-title');
   static const Key metadataKey = Key('document-viewer-metadata');
   static const Key emptyContentKey = Key('document-viewer-empty-content');
+  static const Key contentsButtonKey = Key('document-viewer-contents-button');
+  static const Key contentsSheetKey = Key('document-viewer-contents-sheet');
   static const Key renameButtonKey = Key('document-viewer-rename-button');
   static const Key deleteButtonKey = Key('document-viewer-delete-button');
   static const Key renamingIndicatorKey = Key('document-viewer-renaming');
@@ -52,6 +54,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
   int _deleteToken = 0;
   bool _isRenaming = false;
   bool _isDeleting = false;
+  final Map<String, GlobalKey> _sectionKeys = <String, GlobalKey>{};
 
   @override
   void initState() {
@@ -69,6 +72,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       _isRenaming = false;
       _isDeleting = false;
       _document = null;
+      _sectionKeys.clear();
       _error = null;
       _status = _ViewerStatus.loading;
       unawaited(_load());
@@ -95,6 +99,13 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
         _status = _ViewerStatus.error;
       } else {
         _document = document;
+        _sectionKeys
+          ..clear()
+          ..addEntries(<MapEntry<String, GlobalKey>>[
+            for (final section in _visibleSections(document.sections))
+              if (section.title != null)
+                MapEntry<String, GlobalKey>(section.id, GlobalKey()),
+          ]);
         _error = null;
         _status = _ViewerStatus.ready;
       }
@@ -204,6 +215,36 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     }
   }
 
+  Future<void> _openContents() async {
+    final document = _document;
+    if (document == null || _status != _ViewerStatus.ready) {
+      return;
+    }
+    final sections = _titledSections(document.sections);
+    if (sections.isEmpty) {
+      return;
+    }
+
+    final selectedId = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => _SectionContentsSheet(sections: sections),
+    );
+    if (!mounted || selectedId == null) {
+      return;
+    }
+    final sectionContext = _sectionKeys[selectedId]?.currentContext;
+    if (sectionContext == null || !sectionContext.mounted) {
+      return;
+    }
+    await Scrollable.ensureVisible(
+      sectionContext,
+      duration: NexorMotion.medium,
+      curve: NexorMotion.standard,
+      alignment: 0,
+    );
+  }
+
   void _showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
@@ -211,9 +252,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
   }
 
   List<Widget> _buildActions() {
-    final ready = _status == _ViewerStatus.ready &&
-        widget.controller.status == DocumentLibraryStatus.ready;
-    if (!ready) {
+    if (_status != _ViewerStatus.ready) {
       return const <Widget>[];
     }
     if (_isRenaming) {
@@ -226,22 +265,33 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
         _ViewerProgressIndicator(key: DocumentViewerPage.deletingIndicatorKey),
       ];
     }
-    if (widget.controller.isMutating) {
-      return const <Widget>[];
-    }
+    final document = _document;
+    final hasContents =
+        document != null && _titledSections(document.sections).isNotEmpty;
+    final canMutate = widget.controller.status == DocumentLibraryStatus.ready &&
+        !widget.controller.isMutating;
     return <Widget>[
-      IconButton(
-        key: DocumentViewerPage.renameButtonKey,
-        tooltip: 'Rename document',
-        onPressed: () => unawaited(_rename()),
-        icon: const Icon(Icons.edit_outlined),
-      ),
-      IconButton(
-        key: DocumentViewerPage.deleteButtonKey,
-        tooltip: 'Delete document',
-        onPressed: () => unawaited(_delete()),
-        icon: const Icon(Icons.delete_outline),
-      ),
+      if (hasContents)
+        IconButton(
+          key: DocumentViewerPage.contentsButtonKey,
+          tooltip: 'Table of contents',
+          onPressed: () => unawaited(_openContents()),
+          icon: const Icon(Icons.toc),
+        ),
+      if (canMutate) ...[
+        IconButton(
+          key: DocumentViewerPage.renameButtonKey,
+          tooltip: 'Rename document',
+          onPressed: () => unawaited(_rename()),
+          icon: const Icon(Icons.edit_outlined),
+        ),
+        IconButton(
+          key: DocumentViewerPage.deleteButtonKey,
+          tooltip: 'Delete document',
+          onPressed: () => unawaited(_delete()),
+          icon: const Icon(Icons.delete_outline),
+        ),
+      ],
     ];
   }
 
@@ -260,7 +310,10 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
               error: _error,
               onRetry: _retry,
             ),
-          _ViewerStatus.ready => _ViewerContent(document: _document!),
+          _ViewerStatus.ready => _ViewerContent(
+              document: _document!,
+              sectionKeys: _sectionKeys,
+            ),
         },
       ),
     );
@@ -364,9 +417,13 @@ class _ViewerErrorView extends StatelessWidget {
 }
 
 class _ViewerContent extends StatelessWidget {
-  const _ViewerContent({required this.document});
+  const _ViewerContent({
+    required this.document,
+    required this.sectionKeys,
+  });
 
   final Document document;
+  final Map<String, GlobalKey> sectionKeys;
 
   @override
   Widget build(BuildContext context) {
@@ -438,7 +495,10 @@ class _ViewerContent extends StatelessWidget {
               else
                 for (var index = 0; index < sections.length; index++) ...[
                   if (index > 0) const SizedBox(height: NexorSpacing.xl),
-                  _SectionView(section: sections[index]),
+                  _SectionView(
+                    key: sectionKeys[sections[index].id],
+                    section: sections[index],
+                  ),
                 ],
             ],
           ),
@@ -449,7 +509,7 @@ class _ViewerContent extends StatelessWidget {
 }
 
 class _SectionView extends StatelessWidget {
-  const _SectionView({required this.section});
+  const _SectionView({super.key, required this.section});
 
   final DocumentSection section;
 
@@ -486,6 +546,58 @@ class _SectionView extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+class _SectionContentsSheet extends StatelessWidget {
+  const _SectionContentsSheet({required this.sections});
+
+  final List<DocumentSection> sections;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return SafeArea(
+      child: Column(
+        key: DocumentViewerPage.contentsSheetKey,
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              NexorSpacing.xl,
+              NexorSpacing.sm,
+              NexorSpacing.xl,
+              NexorSpacing.sm,
+            ),
+            child: Text('Contents', style: theme.textTheme.titleLarge),
+          ),
+          Flexible(
+            child: ListView.builder(
+              shrinkWrap: true,
+              padding: const EdgeInsets.only(bottom: NexorSpacing.lg),
+              itemCount: sections.length,
+              itemBuilder: (context, index) {
+                final section = sections[index];
+                return ListTile(
+                  key: ValueKey<String>(
+                    'document-viewer-contents-item-${section.id}',
+                  ),
+                  leading: const Icon(Icons.notes_outlined),
+                  title: Text(
+                    section.title!,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onTap: () => Navigator.of(context).pop(section.id),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -535,6 +647,13 @@ List<DocumentSection> _visibleSections(List<DocumentSection> sections) {
             (block) => block is ParagraphBlock && block.runs.isNotEmpty,
           ))
         section,
+  ];
+}
+
+List<DocumentSection> _titledSections(List<DocumentSection> sections) {
+  return <DocumentSection>[
+    for (final section in _visibleSections(sections))
+      if (section.title != null) section,
   ];
 }
 

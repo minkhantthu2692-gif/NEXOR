@@ -273,6 +273,25 @@ Future<void> _confirmDelete(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _openContents(WidgetTester tester) async {
+  await tester.tap(find.byKey(DocumentViewerPage.contentsButtonKey));
+  await tester.pumpAndSettle();
+}
+
+DocumentSection _longSection(String id, String title) {
+  return DocumentSection(
+    id: id,
+    title: title,
+    blocks: <DocumentBlock>[
+      for (var index = 0; index < 30; index++)
+        ParagraphBlock(
+          id: '$id-block-$index',
+          runs: <TextRun>[TextRun(text: '$title paragraph $index')],
+        ),
+    ],
+  );
+}
+
 void main() {
   testWidgets('shows a loading state until the initial load completes', (
     tester,
@@ -699,6 +718,180 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(DocumentViewerPage.retryButtonKey), findsOneWidget);
+  });
+
+  testWidgets(
+      'opens the table of contents, lists titled sections, and jumps to one',
+      (tester) async {
+    final document = _document(
+      'doc-a',
+      title: 'Long Notes',
+      sections: <DocumentSection>[
+        DocumentSection(
+          id: 'sec-untitled',
+          blocks: <DocumentBlock>[
+            ParagraphBlock(
+              id: 'block-untitled',
+              runs: <TextRun>[TextRun(text: 'Untitled body')],
+            ),
+          ],
+        ),
+        _longSection('sec-a', 'Overview'),
+        _longSection('sec-b', 'Details'),
+        _longSection('sec-c', 'Appendix'),
+      ],
+    );
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[document],
+    )..pendingRead = Completer<Document>();
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-a');
+
+    expect(find.byKey(DocumentViewerPage.contentsButtonKey), findsNothing);
+    expect(find.byKey(DocumentViewerPage.renameButtonKey), findsNothing);
+    expect(find.byKey(DocumentViewerPage.deleteButtonKey), findsNothing);
+
+    repository.pendingRead!.complete(document);
+    await _settle(tester);
+
+    expect(find.byKey(DocumentViewerPage.contentsButtonKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.renameButtonKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.deleteButtonKey), findsOneWidget);
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byKey(DocumentViewerPage.contentKey),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(scrollable.position.pixels, 0);
+    final appendixTitle = find.byKey(
+      const ValueKey<String>('document-viewer-section-sec-c'),
+    );
+    final beforeTop = tester.getTopLeft(appendixTitle).dy;
+    expect(beforeTop, greaterThan(1200));
+
+    await _openContents(tester);
+
+    expect(find.byKey(DocumentViewerPage.contentsSheetKey), findsOneWidget);
+    expect(find.text('Contents'), findsOneWidget);
+    expect(
+      find.byKey(
+        const ValueKey<String>('document-viewer-contents-item-sec-untitled'),
+      ),
+      findsNothing,
+    );
+    for (final sectionId in <String>['sec-a', 'sec-b', 'sec-c']) {
+      expect(
+        find.byKey(
+          ValueKey<String>('document-viewer-contents-item-$sectionId'),
+        ),
+        findsOneWidget,
+      );
+    }
+
+    await tester.tap(
+      find.byKey(
+        const ValueKey<String>('document-viewer-contents-item-sec-c'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(DocumentViewerPage.contentsSheetKey), findsNothing);
+    expect(scrollable.position.pixels, greaterThan(0));
+    final afterTop = tester.getTopLeft(appendixTitle).dy;
+    expect(afterTop, lessThan(beforeTop));
+    expect(afterTop, greaterThanOrEqualTo(0));
+    expect(afterTop, lessThan(400));
+    expect(find.byKey(DocumentViewerPage.renameButtonKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.deleteButtonKey), findsOneWidget);
+    expect(repository.updateCalls, isEmpty);
+    expect(repository.deleteCalls, isEmpty);
+  });
+
+  testWidgets('hides the table of contents when no section has a title', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[_document('doc-a', title: 'Plain Notes')],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-a');
+    await _settle(tester);
+
+    expect(find.byKey(DocumentViewerPage.contentsButtonKey), findsNothing);
+    expect(find.byKey(DocumentViewerPage.renameButtonKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.deleteButtonKey), findsOneWidget);
+    expect(find.text('Body of doc-a'), findsOneWidget);
+  });
+
+  testWidgets('keeps the table of contents when the library is stale', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document(
+          'doc-a',
+          title: 'Field Notes',
+          sections: <DocumentSection>[
+            DocumentSection(
+              id: 'sec-overview',
+              title: 'Overview',
+              blocks: <DocumentBlock>[
+                ParagraphBlock(
+                  id: 'block-overview',
+                  runs: <TextRun>[TextRun(text: 'Overview body')],
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    repository.listError = const DocumentOperationException('offline');
+    unawaited(controller.refresh());
+    await _settle(tester);
+    expect(find.byKey(DocumentLibraryPage.staleBannerKey), findsOneWidget);
+
+    await _openDocumentCard(tester, 'doc-a');
+    await _settle(tester);
+
+    expect(find.byKey(DocumentViewerPage.contentsButtonKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.renameButtonKey), findsNothing);
+    expect(find.byKey(DocumentViewerPage.deleteButtonKey), findsNothing);
+    await _openContents(tester);
+    expect(find.byKey(DocumentViewerPage.contentsSheetKey), findsOneWidget);
+    expect(
+      find.byKey(
+        const ValueKey<String>('document-viewer-contents-item-sec-overview'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.byKey(
+        const ValueKey<String>('document-viewer-contents-item-sec-overview'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(DocumentViewerPage.contentsSheetKey), findsNothing);
+    expect(find.byType(DocumentViewerPage), findsOneWidget);
   });
 
   testWidgets('renames a document from the viewer and updates the library', (

@@ -56,4 +56,4 @@ Continuous scrolling is existing, accessible viewer behavior, so page navigation
 - `flutter test test/features/documents/presentation/document_library_page_test.dart -r compact`: passed, 41 tests.
 - `flutter build apk --debug --target-platform android-arm64`: passed (Gradle task reported 15.3s), producing `build/app/outputs/flutter-apk/app-debug.apk` (100,477,763 bytes, timestamp 12/25/2026 8:49:54 PM).
 - No Android device/emulator was attached (`adb devices -l` was empty), so installation and on-device runtime behavior were not validated.
-- `DOCUMENT-017` changes were not committed or pushed in this task; no commit/push authorization was given. Remote CI through `ca815b4` was not verified.
+- `DOCUMENT-017` was committed as `af3d0e3` and pushed to `origin/main` with explicit user authorization (`2e62f0a..af3d0e3`); remote CI through `af3d0e3` was not verified.

@@ -4,14 +4,14 @@
 ```powershell
 git clone https://github.com/minkhantthu2692-gif/NEXOR.git
 cd NEXOR
-git checkout main          # → origin/main is at ca815b4 (DOCUMENT‑016 docs follow-up push)
+git checkout main          # → origin/main is at af3d0e3 (DOCUMENT‑017 pushed)
 ```
 2️⃣ Install deps & run quality gates
 ```powershell
 flutter pub get
 dart format --output=none --set-exit-if-changed .
 flutter analyze               # → “No issues found!”
-flutter test -r compact       # → 248 tests pass (38 page widget tests)
+flutter test -r compact       # → 251 tests pass (41 page widget tests)
 ```
 3️⃣ Verify the task state
 ```powershell
@@ -26,12 +26,12 @@ cat agent-system\state\BLOCKERS.md
 cat agent-system\state\NEXT_ACTIONS.md
 ```
 You should see:
-- PROJECT_STATE.md – 248 tests, 164 docs‑related, head at ca815b4 (DOCUMENT‑016 docs follow-up committed & pushed; implementation at ad421f0).
-- CURRENT_TASK.md – last completed task = DOCUMENT‑016; no task in progress.
+- PROJECT_STATE.md – 251 tests, 167 docs‑related, head at af3d0e3 (DOCUMENT‑017 committed & pushed).
+- CURRENT_TASK.md – last completed task = DOCUMENT‑017; no task in progress.
 - NEXT_ACTIONS.md – “No tasks are currently authorized.”
 
 4️⃣ (Optional) Start a new explicit task
-If you want to begin another feature (e.g. DOCUMENT‑017):
+If you want to begin another feature (e.g. a newly authorized DOCUMENT‑018):
 1. Edit agent-system\state\CURRENT_TASK.md – set the new task_id and description.
 2. Edit agent-system\state\NEXT_ACTIONS.md – add a new numbered suggestion.
 3. Re‑run the three quality‑gate commands above to confirm the suite still passes.
@@ -49,7 +49,7 @@ git status --short
 flutter test -r compact
 ```
 6️⃣ Bottom line
-1. Clone / pull to main at ca815b4 (DOCUMENT‑016 docs follow-up push; implementation at ad421f0).
+1. Clone / pull to main at af3d0e3 (DOCUMENT‑017 pushed).
 2. Run flutter pub get → dart format → flutter analyze → flutter test.
 3. Read the eight state files (see list above).
 4. Either stop (per the one‑task‑at‑a‑time rule) or authorise a new task and continue.

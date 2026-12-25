@@ -1,6 +1,6 @@
 # Handoff — DOCUMENT-017
 
-- Status: implementation, tests, documentation, and state completed; **uncommitted and unpushed** — no commit/push authorization was given
+- Status: implementation, tests, documentation, state, and handoff completed; committed as `af3d0e3` and pushed to `origin/main` with explicit user authorization
 - Agent/tool: opencode
 - Date: 2026-12-25
 
@@ -25,7 +25,7 @@
 
 ## Files changed
 
-Uncommitted working-tree changes:
+Changes committed as `af3d0e3` (`quick-start-prompt.md` was refreshed in the post-handoff docs follow-up):
 
 - `lib/features/documents/presentation/document_viewer_page.dart`
 - `test/features/documents/presentation/document_library_page_test.dart`
@@ -50,7 +50,7 @@ Uncommitted working-tree changes:
 - `agent-system/state/NEXT_ACTIONS.md`
 - `agent-system/handoffs/DOCUMENT-017.md` (new; this file)
 
-`quick-start-prompt.md` was intentionally not refreshed because `main`/`origin/main` remain at `ca815b4` and there is no new commit to record.
+`quick-start-prompt.md` was intentionally not refreshed in the initial `DOCUMENT-017` commit because `main`/`origin/main` were still at `ca815b4`; it was refreshed to `af3d0e3` in the post-handoff docs follow-up.
 
 ## Decisions
 
@@ -69,8 +69,8 @@ Uncommitted working-tree changes:
 - `flutter test test/features/documents/presentation/document_library_page_test.dart -r compact` — passed, 41 tests.
 - `flutter build apk --debug --target-platform android-arm64` — passed (Gradle task reported 15.3s); `build/app/outputs/flutter-apk/app-debug.apk` is 100,477,763 bytes (timestamp 12/25/2026 8:49:54 PM).
 - No Android device/emulator was attached (`adb devices -l` empty); installation and on-device runtime behavior were not validated.
-- Remote CI through `ca815b4` was not verified in this environment.
-- `DOCUMENT-017` was not committed or pushed; no commit/push authorization was given.
+- Remote CI through `af3d0e3` was not verified in this environment.
+- `DOCUMENT-017` was committed as `af3d0e3` and pushed to `origin/main` with explicit user authorization (`2e62f0a..af3d0e3`; `git -c http.version=HTTP/1.1 ls-remote origin refs/heads/main` returned `af3d0e3`).
 
 ## Known limitations / blockers
 
@@ -78,23 +78,29 @@ Uncommitted working-tree changes:
 - No go-to-page input, thumbnails, page preview/filtering, source-file page numbering, bookmarks, or per-page virtualization; tracking relies on the existing non-virtualized scroll view keeping paragraph anchors built.
 - Page labels are not unique and are not persisted; unlabeled pages show `Page X of N`.
 - The bar stays available during stale-library states and rename/delete pending, and hides during loading/error or when fewer than two navigable pages exist.
-- No Android device/emulator was attached; on-device behavior is unvalidated. Remote CI through `ca815b4` was not verified.
-- All `DOCUMENT-017` changes are uncommitted/unpushed in the working tree (`main`/`origin/main` at `ca815b4`) and require explicit user authorization to commit/push.
+- No Android device/emulator was attached; on-device behavior is unvalidated. Remote CI through `af3d0e3` was not verified.
+- No commit/push or implementation follow-up remains for this task; `main`/`origin/main` are at `af3d0e3`.
 
 ## Documentation and state updated
 
 - Added `ADR-030-page-navigation-in-the-viewer.md`; marked ADR-019, ADR-022, ADR-026, ADR-027, ADR-028, and ADR-029 with extension notes for `DOCUMENT-017`.
 - Updated `README.md`, `docs/ARCHITECTURE.md` (new bottom page-navigation section plus overview references), `docs/DESIGN_SYSTEM.md`, `docs/ROADMAP.md`, `docs/SECURITY.md`, and `docs/TECH_STACK.md`.
 - Updated `CURRENT_TASK.md`, `ACTIVE_TASKS.md`, `CURRENT_PHASE.md`, `PROJECT_STATE.md`, `BLOCKERS.md`, and `NEXT_ACTIONS.md` to record `DOCUMENT-017` completion as uncommitted/unpushed work, validation results, commit baseline `ca815b4`, and no newly authorized task.
-- Added this `DOCUMENT-017.md` handoff; `quick-start-prompt.md` remains at the `ca815b4` baseline.
+- Added this `DOCUMENT-017.md` handoff; `quick-start-prompt.md` remained at the `ca815b4` baseline until the post-handoff commit/push and refresh described below.
+
+## Post-handoff commit and push
+
+- After this handoff, the user explicitly instructed "commit, push and continue".
+- `DOCUMENT-017` (implementation, tests, ADR-030, docs/state, handoff) was committed as `af3d0e3` (`feat: add page navigation to viewer (DOCUMENT-017; ADR-030)`) and pushed to `origin/main` (`2e62f0a..af3d0e3`).
+- `git -c http.version=HTTP/1.1 ls-remote origin refs/heads/main` confirmed `af3d0e33ed22bcc7feeaf0b6b4a17d340f8b5b3d`. Remote CI through `af3d0e3` was not verified.
+- The user did not name or define a next implementation task; under the repository workflow, "continue" cannot authorize unspecified work. Awaiting explicit user instruction for the next task.
 
 ## Remaining work within this task
 
-- None for implementation, tests, ADR-030, docs, state, or handoff in the working tree.
-- Commit/push of `DOCUMENT-017` requires explicit user authorization. If/when authorized, refresh `quick-start-prompt.md` and state commit/push records as part of that follow-up.
+- None for implementation, tests, ADR-030, docs, state, handoff, commit, or push. The documentation/state follow-up recording the post-handoff push is committed separately; `quick-start-prompt.md` was refreshed to `af3d0e3`.
 
 ## Suggested next task (not authorized)
 
-- Ask the user to review the uncommitted `DOCUMENT-017` changes and explicitly authorize commit/push and/or name the next single task. Remaining roadmap areas include deep links/router, zoom/layout controls, annotations, content editing, and import/export; none is authorized here.
+- No next task is defined or authorized. Ask the user to name or define the next single task; remaining roadmap areas include deep links/router, zoom/layout controls, annotations, content editing, and import/export, but none is authorized here.
 
 **Required final state: STOPPED — waiting for user instruction.**

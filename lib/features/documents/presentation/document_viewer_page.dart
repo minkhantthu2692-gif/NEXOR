@@ -9,6 +9,7 @@ import '../domain/document.dart';
 import '../domain/document_block.dart';
 import '../domain/document_exceptions.dart';
 import '../domain/document_section.dart';
+import 'delete_document_dialog.dart';
 import 'document_source_display.dart';
 import 'rename_document_dialog.dart';
 
@@ -34,7 +35,9 @@ class DocumentViewerPage extends StatefulWidget {
   static const Key metadataKey = Key('document-viewer-metadata');
   static const Key emptyContentKey = Key('document-viewer-empty-content');
   static const Key renameButtonKey = Key('document-viewer-rename-button');
+  static const Key deleteButtonKey = Key('document-viewer-delete-button');
   static const Key renamingIndicatorKey = Key('document-viewer-renaming');
+  static const Key deletingIndicatorKey = Key('document-viewer-deleting');
 
   @override
   State<DocumentViewerPage> createState() => _DocumentViewerPageState();
@@ -46,7 +49,9 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
   DocumentException? _error;
   int _loadToken = 0;
   int _renameToken = 0;
+  int _deleteToken = 0;
   bool _isRenaming = false;
+  bool _isDeleting = false;
 
   @override
   void initState() {
@@ -60,7 +65,9 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     if (oldWidget.controller != widget.controller ||
         oldWidget.documentId != widget.documentId) {
       _renameToken++;
+      _deleteToken++;
       _isRenaming = false;
+      _isDeleting = false;
       _document = null;
       _error = null;
       _status = _ViewerStatus.loading;
@@ -72,6 +79,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
   void dispose() {
     _loadToken++;
     _renameToken++;
+    _deleteToken++;
     super.dispose();
   }
 
@@ -106,6 +114,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     if (document == null ||
         _status != _ViewerStatus.ready ||
         _isRenaming ||
+        _isDeleting ||
         widget.controller.status != DocumentLibraryStatus.ready) {
       return;
     }
@@ -152,40 +161,96 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     }
   }
 
+  Future<void> _delete() async {
+    final document = _document;
+    if (document == null ||
+        _status != _ViewerStatus.ready ||
+        _isRenaming ||
+        _isDeleting ||
+        widget.controller.status != DocumentLibraryStatus.ready) {
+      return;
+    }
+
+    final confirmed = await showDeleteDocumentDialog(
+      context,
+      documentTitle: document.metadata.title,
+    );
+    if (!mounted || !confirmed) {
+      return;
+    }
+    if (_document != document ||
+        _status != _ViewerStatus.ready ||
+        _isRenaming ||
+        _isDeleting ||
+        widget.controller.status != DocumentLibraryStatus.ready) {
+      return;
+    }
+
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final token = ++_deleteToken;
+    setState(() => _isDeleting = true);
+    final deleted = await widget.controller.delete(document.id);
+    if (!mounted || token != _deleteToken) {
+      return;
+    }
+    setState(() => _isDeleting = false);
+    if (deleted) {
+      Navigator.of(context).pop();
+      messenger?.showSnackBar(
+        SnackBar(content: Text('Deleted "${document.metadata.title}"')),
+      );
+    } else {
+      _showMessage(_describeDeleteError(widget.controller.operationError));
+    }
+  }
+
   void _showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
   }
 
+  List<Widget> _buildActions() {
+    final ready = _status == _ViewerStatus.ready &&
+        widget.controller.status == DocumentLibraryStatus.ready;
+    if (!ready) {
+      return const <Widget>[];
+    }
+    if (_isRenaming) {
+      return const <Widget>[
+        _ViewerProgressIndicator(key: DocumentViewerPage.renamingIndicatorKey),
+      ];
+    }
+    if (_isDeleting) {
+      return const <Widget>[
+        _ViewerProgressIndicator(key: DocumentViewerPage.deletingIndicatorKey),
+      ];
+    }
+    if (widget.controller.isMutating) {
+      return const <Widget>[];
+    }
+    return <Widget>[
+      IconButton(
+        key: DocumentViewerPage.renameButtonKey,
+        tooltip: 'Rename document',
+        onPressed: () => unawaited(_rename()),
+        icon: const Icon(Icons.edit_outlined),
+      ),
+      IconButton(
+        key: DocumentViewerPage.deleteButtonKey,
+        tooltip: 'Delete document',
+        onPressed: () => unawaited(_delete()),
+        icon: const Icon(Icons.delete_outline),
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
-    final canRename = _status == _ViewerStatus.ready &&
-        widget.controller.status == DocumentLibraryStatus.ready;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Document'),
-        actions: [
-          if (canRename)
-            if (_isRenaming)
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: NexorSpacing.lg),
-                child: Center(
-                  child: SizedBox.square(
-                    key: DocumentViewerPage.renamingIndicatorKey,
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                ),
-              )
-            else
-              IconButton(
-                key: DocumentViewerPage.renameButtonKey,
-                tooltip: 'Rename document',
-                onPressed: () => unawaited(_rename()),
-                icon: const Icon(Icons.edit_outlined),
-              ),
-        ],
+        actions: _buildActions(),
       ),
       body: SafeArea(
         top: false,
@@ -197,6 +262,23 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
             ),
           _ViewerStatus.ready => _ViewerContent(document: _document!),
         },
+      ),
+    );
+  }
+}
+
+class _ViewerProgressIndicator extends StatelessWidget {
+  const _ViewerProgressIndicator({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.symmetric(horizontal: NexorSpacing.lg),
+      child: Center(
+        child: SizedBox.square(
+          dimension: 20,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
       ),
     );
   }
@@ -484,6 +566,20 @@ String _describeRenameError(DocumentException? error) {
     DocumentOperationException() =>
       "Couldn't rename the document. Please try again.",
     _ => "Couldn't rename the document. Wait for the library to update and "
+        'try again.',
+  };
+}
+
+String _describeDeleteError(DocumentException? error) {
+  return switch (error) {
+    DocumentNotFoundException() =>
+      'This document is no longer available in local storage.',
+    DocumentStorageException() =>
+      "Couldn't delete the document from local storage. Check storage and try "
+          'again.',
+    DocumentOperationException() =>
+      "Couldn't delete the document. Please try again.",
+    _ => "Couldn't delete the document. Wait for the library to update and "
         'try again.',
   };
 }

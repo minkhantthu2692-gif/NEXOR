@@ -1,5 +1,5 @@
 # Suggested Next Actions (Not Authorized)
 
-1. `DOCUMENT-008` — Add a minimal local document delete flow: provide a Material 3 delete action (for example, in the viewer app bar), require a destructive confirmation dialog that names the document, call `DocumentLibraryController.delete`, and on success pop the viewer so the library shows the removed document; on failure keep the document and show non-destructive typed guidance. No undo/trash, content editing, rename from cards, import/export, AI, or cloud sync.
+1. `DOCUMENT-009` — Add minimal in-document navigation to the paragraph viewer: when the loaded document has titled sections, provide a Material 3 table-of-contents/section menu (for example, an app-bar action opening a section list) that jumps/scrolls to the selected section, while keeping loading, error, empty-content, rename, and delete behavior unchanged; add widget tests for section jumping and documents without titled sections. No search, page navigation, zoom/layout controls, annotations, content editing, import/export, AI, or cloud sync.
 
 This is a suggestion only. No agent may begin it without a separate user instruction.

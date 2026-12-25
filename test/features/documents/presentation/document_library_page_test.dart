@@ -14,6 +14,7 @@ import 'package:universal_document_studio/features/documents/domain/document_pro
 import 'package:universal_document_studio/features/documents/domain/document_repository.dart';
 import 'package:universal_document_studio/features/documents/domain/document_section.dart';
 import 'package:universal_document_studio/features/documents/domain/text_run.dart';
+import 'package:universal_document_studio/features/documents/presentation/delete_document_dialog.dart';
 import 'package:universal_document_studio/features/documents/presentation/document_library_page.dart';
 import 'package:universal_document_studio/features/documents/presentation/document_viewer_page.dart';
 import 'package:universal_document_studio/features/documents/presentation/new_document_dialog.dart';
@@ -31,14 +32,17 @@ final class _FakeDocumentRepository implements DocumentRepository {
   final List<Document> documents;
   final List<Document> createCalls = <Document>[];
   final List<Document> updateCalls = <Document>[];
+  final List<String> deleteCalls = <String>[];
   final List<String> readCalls = <String>[];
   Completer<List<Document>>? pendingList;
   Completer<void>? pendingCreate;
   Completer<void>? pendingUpdate;
+  Completer<void>? pendingDelete;
   Completer<Document>? pendingRead;
   Object? listError;
   Object? createError;
   Object? updateError;
+  Object? deleteError;
   Object? readError;
   int listCalls = 0;
 
@@ -112,7 +116,20 @@ final class _FakeDocumentRepository implements DocumentRepository {
 
   @override
   Future<void> delete(String id) async {
-    throw UnimplementedError();
+    deleteCalls.add(id);
+    final pending = pendingDelete;
+    if (pending != null) {
+      await pending.future;
+    }
+    final error = deleteError;
+    if (error != null) {
+      throw error;
+    }
+    final index = documents.indexWhere((document) => document.id == id);
+    if (index < 0) {
+      throw DocumentNotFoundException(id);
+    }
+    documents.removeAt(index);
   }
 }
 
@@ -243,6 +260,16 @@ Future<void> _submitRename(WidgetTester tester, String title) async {
     title,
   );
   await tester.tap(find.byKey(RenameDocumentDialog.renameButtonKey));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openDeleteDialog(WidgetTester tester) async {
+  await tester.tap(find.byKey(DocumentViewerPage.deleteButtonKey));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _confirmDelete(WidgetTester tester) async {
+  await tester.tap(find.byKey(DeleteDocumentDialog.deleteButtonKey));
   await tester.pumpAndSettle();
 }
 
@@ -895,6 +922,192 @@ void main() {
     );
     expect(repository.documents.single.metadata.title, 'Queued Title');
     expect(find.text('Renamed to "Queued Title"'), findsOneWidget);
+  });
+
+  testWidgets('deletes a document after confirmation and updates the library', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document('doc-a', title: 'Alpha Draft'),
+        _document('doc-b', title: 'Beta Notes'),
+      ],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-a');
+    await _settle(tester);
+
+    expect(find.byKey(DocumentViewerPage.deleteButtonKey), findsOneWidget);
+    await _openDeleteDialog(tester);
+    expect(find.byType(DeleteDocumentDialog), findsOneWidget);
+    expect(find.text('Delete document?'), findsOneWidget);
+    expect(
+      find.text(
+        'Delete "Alpha Draft" from this device? This can\'t be undone.',
+      ),
+      findsOneWidget,
+    );
+    expect(repository.deleteCalls, isEmpty);
+
+    await _confirmDelete(tester);
+
+    expect(find.byType(DeleteDocumentDialog), findsNothing);
+    expect(find.byType(DocumentViewerPage), findsNothing);
+    expect(find.byKey(DocumentLibraryPage.listKey), findsOneWidget);
+    expect(repository.deleteCalls, <String>['doc-a']);
+    expect(
+      repository.documents.map((document) => document.id),
+      <String>['doc-b'],
+    );
+    expect(find.text('Alpha Draft'), findsNothing);
+    expect(find.text('Beta Notes'), findsOneWidget);
+    expect(find.text('1 document'), findsOneWidget);
+    expect(find.text('Deleted "Alpha Draft"'), findsOneWidget);
+  });
+
+  testWidgets('cancel in the delete dialog keeps the document open', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document('doc-a', title: 'Alpha Draft'),
+      ],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-a');
+    await _settle(tester);
+    await _openDeleteDialog(tester);
+
+    expect(find.byType(DeleteDocumentDialog), findsOneWidget);
+    expect(
+      find.text(
+        'Delete "Alpha Draft" from this device? This can\'t be undone.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(DeleteDocumentDialog.cancelButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DeleteDocumentDialog), findsNothing);
+    expect(find.byType(DocumentViewerPage), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.contentKey), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(DocumentViewerPage.titleKey)).data,
+      'Alpha Draft',
+    );
+    expect(repository.deleteCalls, isEmpty);
+    expect(repository.documents.single.metadata.title, 'Alpha Draft');
+    expect(find.byKey(DocumentViewerPage.deleteButtonKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.renameButtonKey), findsOneWidget);
+
+    await _tapBack(tester);
+
+    expect(find.byType(DocumentViewerPage), findsNothing);
+    expect(find.text('Alpha Draft'), findsOneWidget);
+    expect(find.text('1 document'), findsOneWidget);
+  });
+
+  testWidgets('shows a storage error when delete fails and keeps the document',
+      (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document('doc-a', title: 'Alpha Draft'),
+      ],
+    )..deleteError = const DocumentStorageException('delete');
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-a');
+    await _settle(tester);
+    await _openDeleteDialog(tester);
+    await _confirmDelete(tester);
+
+    expect(repository.deleteCalls, <String>['doc-a']);
+    expect(find.byType(DeleteDocumentDialog), findsNothing);
+    expect(find.byType(DocumentViewerPage), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.contentKey), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(DocumentViewerPage.titleKey)).data,
+      'Alpha Draft',
+    );
+    expect(
+      find.textContaining("Couldn't delete the document from local storage"),
+      findsOneWidget,
+    );
+    expect(repository.documents.single.id, 'doc-a');
+    expect(find.byKey(DocumentViewerPage.deleteButtonKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.renameButtonKey), findsOneWidget);
+
+    await _tapBack(tester);
+
+    expect(find.byType(DocumentViewerPage), findsNothing);
+    expect(find.text('Alpha Draft'), findsOneWidget);
+    expect(find.text('1 document'), findsOneWidget);
+  });
+
+  testWidgets(
+      'disables viewer actions while deletion is pending and pops on success',
+      (tester) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document('doc-a', title: 'Alpha Draft'),
+        _document('doc-b', title: 'Beta Notes'),
+      ],
+    )..pendingDelete = Completer<void>();
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-a');
+    await _settle(tester);
+    await _openDeleteDialog(tester);
+    await tester.tap(find.byKey(DeleteDocumentDialog.deleteButtonKey));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(repository.deleteCalls, <String>['doc-a']);
+    expect(find.byType(DeleteDocumentDialog), findsNothing);
+    expect(find.byType(DocumentViewerPage), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.deletingIndicatorKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.deleteButtonKey), findsNothing);
+    expect(find.byKey(DocumentViewerPage.renameButtonKey), findsNothing);
+    expect(
+      tester.widget<Text>(find.byKey(DocumentViewerPage.titleKey)).data,
+      'Alpha Draft',
+    );
+    expect(repository.documents, hasLength(2));
+
+    repository.pendingDelete!.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DocumentViewerPage), findsNothing);
+    expect(find.byKey(DocumentLibraryPage.listKey), findsOneWidget);
+    expect(
+      repository.documents.map((document) => document.id),
+      <String>['doc-b'],
+    );
+    expect(find.text('Alpha Draft'), findsNothing);
+    expect(find.text('Beta Notes'), findsOneWidget);
+    expect(find.text('1 document'), findsOneWidget);
+    expect(find.text('Deleted "Alpha Draft"'), findsOneWidget);
   });
 
   testWidgets('creates a new local document from the title prompt', (

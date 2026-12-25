@@ -1,6 +1,6 @@
 # Handoff — DOCUMENT-007
 
-- Status: completed (uncommitted/unpushed; commit/push requires separate user authorization)
+- Status: completed (committed and pushed as `5ada3ed` with user authorization; deletion flow followed in `DOCUMENT-008`)
 - Agent/tool: opencode
 - Date: 2026-12-25
 
@@ -39,7 +39,7 @@
 - `agent-system/handoffs/DOCUMENT-004.md` and `DOCUMENT-005.md` (historical post-push status corrections)
 - `agent-system/handoffs/DOCUMENT-006.md` (post-push status correction to `9393629`)
 - `agent-system/handoffs/DOCUMENT-007.md` (new)
-- Repository memory restored for `DOCUMENT-006` (pushed as `9393629`) after the user's explicit "commit, push and continue" instruction; `main` equals `origin/main` at `9393629`; `DOCUMENT-007` is uncommitted/unpushed.
+- Repository memory restored for `DOCUMENT-006` (pushed as `9393629`) after the user's explicit "commit, push and continue" instruction; `main` equaled `origin/main` at `9393629` when DOCUMENT-007 was completed. On a later "commit, push and continue" instruction, `DOCUMENT-007` was committed as `5ada3ed` and pushed to `origin/main` (`9393629..5ada3ed`); DOCUMENT-008 followed.
 
 ## Decisions
 
@@ -56,24 +56,25 @@
 - `C:\flutter\bin\flutter.bat test -r expanded` — passed (229 tests: 220 prior + 4 `DocumentRenamer` unit tests + 4 page rename widget tests + 1 app rename integration test).
 - `C:\flutter\bin\flutter.bat build apk --debug --target-platform android-arm64` — passed in 15.1s; `build/app/outputs/flutter-apk/app-debug.apk` is 100,442,239 bytes.
 - `adb devices -l` (via `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`) — no device/emulator attached; installation/on-device run not performed.
-- Git before this task: user authorized "commit, push and continue"; `DOCUMENT-006` was committed as `9393629` and pushed to `origin/main` (`4cb9f94..9393629`) with `git -c http.version=HTTP/1.1 push origin main`, then `HEAD` and `origin/main` both resolved to `9393629d68aa02850517bb62337c82fe5c8d8b7f`. `DOCUMENT-007` changes are present only in the working tree (uncommitted/unpushed).
+- Git before this task: user authorized "commit, push and continue"; `DOCUMENT-006` was committed as `9393629` and pushed to `origin/main` (`4cb9f94..9393629`) with `git -c http.version=HTTP/1.1 push origin main`, then `HEAD` and `origin/main` both resolved to `9393629d68aa02850517bb62337c82fe5c8d8b7f`. `DOCUMENT-007` changes were present only in the working tree at handoff time, then were committed and pushed as `5ada3ed` with later user authorization.
 
 ## Known limitations / blockers
 
-- Rename is title-only and content remains read-only; no content editing, delete UI, import/export/share, section/page navigation, TOC, search, zoom, annotations, AI, or cloud sync.
+- Rename is title-only and content remains read-only; no content editing, delete UI (deletion was later added by DOCUMENT-008), import/export/share, section/page navigation, TOC, search, zoom, annotations, AI, or cloud sync.
 - Rename is unavailable when the library is not ready (loading/error/stale-refresh), including retained-card viewing after a failed refresh; returning to Home and retrying restores it.
 - Unchanged titles are a no-op. Saving is not optimistic; the new title appears only after `save` succeeds.
 - Leaving the viewer while a rename save is pending still lets the controller complete and update the library, but the disposed viewer shows no local feedback. No external-writer conflict detection exists; mutations serialize only within one controller instance.
 - No title-length cap beyond non-blank domain validation. Renaming does not change document IDs or file names.
 - The viewer loads once on open/Retry and does not live-refresh external storage changes. It remains a full-screen route with no router/deep links/keyboard layout customization.
-- Full library remains in memory; no database/index, migrations, or payload-size limits. No Android device/emulator was attached, so on-device behavior is unvalidated. Remote CI status through `9393629` was not verified.
-- `DOCUMENT-007` changes remain uncommitted and unpushed pending separate user authorization.
+- Full library remains in memory; no database/index, migrations, or payload-size limits. No Android device/emulator was attached, so on-device behavior is unvalidated. Remote CI status through `9393629` (before the later `5ada3ed` push) was not verified.
+- `DOCUMENT-007` changes were later committed and pushed as `5ada3ed` with separate user authorization.
 
 ## Documentation and state updated
 
 - Added `docs/decisions/ADR-020-local-document-rename-flow.md`.
 - Updated `README.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/TECH_STACK.md`, `docs/SECURITY.md`, and `docs/DESIGN_SYSTEM.md` for the rename flow and current status.
-- Updated all `agent-system/state/*` files: recorded `DOCUMENT-006` push at `9393629`, `DOCUMENT-007` complete but uncommitted/unpushed, total test count 229, build result, rename behavior/limitations, and suggested `DOCUMENT-008`.
+- Updated all `agent-system/state/*` files: recorded `DOCUMENT-006` push at `9393629`, `DOCUMENT-007` complete but uncommitted/unpushed at handoff time, total test count 229, build result, rename behavior/limitations, and suggested `DOCUMENT-008`.
+- After the later authorized push, the active state files were updated again to record `DOCUMENT-007` at `5ada3ed` and `DOCUMENT-008` as the new uncommitted task.
 - Corrected `agent-system/handoffs/DOCUMENT-004.md`, `DOCUMENT-005.md`, and `DOCUMENT-006.md` to reflect their later commit/push history through `9393629`.
 
 ## Remaining work within this task

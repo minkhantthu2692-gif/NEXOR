@@ -13,6 +13,7 @@ import 'package:universal_document_studio/features/documents/domain/document_met
 import 'package:universal_document_studio/features/documents/domain/document_provenance.dart';
 import 'package:universal_document_studio/features/documents/domain/document_section.dart';
 import 'package:universal_document_studio/features/documents/domain/text_run.dart';
+import 'package:universal_document_studio/features/documents/presentation/delete_document_dialog.dart';
 import 'package:universal_document_studio/features/documents/presentation/document_library_page.dart';
 import 'package:universal_document_studio/features/documents/presentation/document_viewer_page.dart';
 import 'package:universal_document_studio/features/documents/presentation/new_document_dialog.dart';
@@ -219,6 +220,49 @@ void main() {
       renamed.sections.single.blocks.single,
       original.sections.single.blocks.single,
     );
+  });
+
+  testWidgets('deletes a document from the viewer and persists the removal', (
+    tester,
+  ) async {
+    final store = InMemoryFileStore();
+    final repository = FileStoreDocumentRepository(store);
+    await repository.create(_document('doc-1', title: 'Field Notes'));
+    await repository.create(_document('doc-2', title: 'Keep Me'));
+    await _pumpApp(tester, repository);
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('document-card-doc-1')),
+    );
+    await _settle(tester);
+    expect(find.text('Field Notes'), findsOneWidget);
+
+    await tester.tap(find.byKey(DocumentViewerPage.deleteButtonKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(DeleteDocumentDialog), findsOneWidget);
+    expect(
+      find.text(
+        'Delete "Field Notes" from this device? This can\'t be undone.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(DeleteDocumentDialog.deleteButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DocumentViewerPage), findsNothing);
+    expect(find.byKey(DocumentLibraryPage.listKey), findsOneWidget);
+    expect(find.text('Keep Me'), findsOneWidget);
+    expect(find.text('Field Notes'), findsNothing);
+    expect(find.text('1 document'), findsOneWidget);
+    expect(find.text('Deleted "Field Notes"'), findsOneWidget);
+    expect(await store.exists(_documentPathForId('doc-1')), isFalse);
+    expect(await store.exists(_documentPathForId('doc-2')), isTrue);
+
+    final persisted = await FileStoreDocumentRepository(store).list();
+    expect(persisted, hasLength(1));
+    expect(persisted.single.id, 'doc-2');
+    expect(persisted.single.metadata.title, 'Keep Me');
   });
 
   testWidgets('refresh action reloads the library from local storage', (

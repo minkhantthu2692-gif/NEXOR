@@ -11,7 +11,7 @@
 - Ready view shows the title, provenance icon/label, localized updated date, authors when present, section titles, and paragraph text with runs joined in order; documents without visible sections show a "No content yet" card. Error states map missing, newer-schema, storage, operation, and fallback failures to non-destructive Retry guidance without exposing paths, IDs, or content. No edit/rename/delete/share/import controls or text fields exist.
 - Library cards now use `ListTile.onTap` plus a trailing chevron to navigate; cards remain openable during a stale-refresh error because `loadDocument` does not require a ready library. Shared provenance label/icon helpers moved to `presentation/document_source_display.dart`.
 - Tests added: 4 page viewer widget tests (load success/back, empty content, storage error/retry, newer-schema guidance) and 1 app integration test (real repository: Home library → viewer content → back); total suite is 220 tests.
-- After handoff, the user authorized "commit, push and continue": `DOCUMENT-006` was committed as `9393629` (`feat: add read-only document viewer (DOCUMENT-006)`) and pushed to `origin/main` with `git -c http.version=HTTP/1.1 push origin main`; work then continued with `DOCUMENT-007`.
+- After handoff, the user authorized "commit, push and continue": `DOCUMENT-006` was committed as `9393629` (`feat: add read-only document viewer (DOCUMENT-006)`) and pushed to `origin/main` with `git -c http.version=HTTP/1.1 push origin main`; work then continued with `DOCUMENT-007` (later committed and pushed as `5ada3ed`) and `DOCUMENT-008` (uncommitted at the time of this handoff update).
 
 ## Files changed
 
@@ -62,14 +62,14 @@
 - Empty paragraphs are skipped; documents with no visible sections show empty-content guidance.
 - Full document library is loaded into memory; no database/index, migrations, payload-size limits, or additional block types.
 - No Android device/emulator was attached; on-device behavior is unvalidated. Android builds took 15.1s after prior successful builds; Gradle/Maven issues remain environment-related.
-- Remote CI status through `9393629` was not verified.
-- `DOCUMENT-006` was committed and pushed as `9393629` after handoff; the subsequent `DOCUMENT-007` work is uncommitted/unpushed.
+- Remote CI status through `9393629` (before the later `5ada3ed` push) was not verified.
+- `DOCUMENT-006` was committed and pushed as `9393629` after handoff; the subsequent `DOCUMENT-007` work was later committed and pushed as `5ada3ed`, and `DOCUMENT-008` follows.
 
 ## Documentation and state updated
 
 - Updated `README.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/TECH_STACK.md`, `docs/SECURITY.md`, and `docs/DESIGN_SYSTEM.md` for the viewer and current status.
 - Added `docs/decisions/ADR-019-read-only-document-viewer.md`.
-- Updated all `agent-system/state/*` files: recorded `DOCUMENT-004`/`DOCUMENT-005` pushes, `DOCUMENT-006` complete but uncommitted/unpushed at handoff, total test count 220, build result, viewer behavior/limitations, and suggested `DOCUMENT-007`. After the authorized push, later state updates record `DOCUMENT-006` pushed at `9393629` and `DOCUMENT-007` completion (uncommitted/unpushed).
+- Updated all `agent-system/state/*` files: recorded `DOCUMENT-004`/`DOCUMENT-005` pushes, `DOCUMENT-006` complete but uncommitted/unpushed at handoff, total test count 220, build result, viewer behavior/limitations, and suggested `DOCUMENT-007`. After the authorized push, later state updates record `DOCUMENT-006` pushed at `9393629`, `DOCUMENT-007` pushed at `5ada3ed`, and `DOCUMENT-008` uncommitted.
 - Corrected `agent-system/handoffs/DOCUMENT-005.md` to reflect its commit/push as `4cb9f94`.
 
 ## Remaining work within this task

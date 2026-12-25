@@ -16,8 +16,8 @@ import 'new_document_dialog.dart';
 ///
 /// Shows the loading, error, empty, and list states of a
 /// [DocumentLibraryController], supports creating a new local document from a
-/// title prompt, and opens a document viewer that can rename the selected
-/// document. It does not edit content, delete, or import documents.
+/// title prompt, and opens a document viewer that can rename or delete the
+/// selected document. It does not edit content or import documents.
 class DocumentLibraryPage extends StatefulWidget {
   const DocumentLibraryPage({
     super.key,

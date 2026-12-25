@@ -34,6 +34,13 @@ class DocumentViewerPage extends StatefulWidget {
   static const Key titleKey = Key('document-viewer-title');
   static const Key metadataKey = Key('document-viewer-metadata');
   static const Key emptyContentKey = Key('document-viewer-empty-content');
+  static const Key searchButtonKey = Key('document-viewer-search-button');
+  static const Key searchFieldKey = Key('document-viewer-search-field');
+  static const Key searchClearButtonKey = Key('document-viewer-search-clear');
+  static const Key searchPreviousButtonKey =
+      Key('document-viewer-search-previous');
+  static const Key searchNextButtonKey = Key('document-viewer-search-next');
+  static const Key searchStatusKey = Key('document-viewer-search-status');
   static const Key contentsButtonKey = Key('document-viewer-contents-button');
   static const Key contentsSheetKey = Key('document-viewer-contents-sheet');
   static const Key renameButtonKey = Key('document-viewer-rename-button');
@@ -55,6 +62,13 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
   bool _isRenaming = false;
   bool _isDeleting = false;
   final Map<String, GlobalKey> _sectionKeys = <String, GlobalKey>{};
+  final Map<String, GlobalKey> _paragraphKeys = <String, GlobalKey>{};
+  final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
+  bool _isSearchOpen = false;
+  String _searchQuery = '';
+  List<String> _searchMatches = const <String>[];
+  int _currentMatchIndex = -1;
 
   @override
   void initState() {
@@ -71,8 +85,15 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       _deleteToken++;
       _isRenaming = false;
       _isDeleting = false;
+      _searchController.clear();
+      _searchFocusNode.unfocus();
+      _isSearchOpen = false;
+      _searchQuery = '';
+      _searchMatches = const <String>[];
+      _currentMatchIndex = -1;
       _document = null;
       _sectionKeys.clear();
+      _paragraphKeys.clear();
       _error = null;
       _status = _ViewerStatus.loading;
       unawaited(_load());
@@ -84,6 +105,8 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     _loadToken++;
     _renameToken++;
     _deleteToken++;
+    _searchController.dispose();
+    _searchFocusNode.dispose();
     super.dispose();
   }
 
@@ -106,6 +129,12 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
               if (section.title != null)
                 MapEntry<String, GlobalKey>(section.id, GlobalKey()),
           ]);
+        _paragraphKeys
+          ..clear()
+          ..addEntries(<MapEntry<String, GlobalKey>>[
+            for (final paragraph in _visibleParagraphs(document.sections))
+              MapEntry<String, GlobalKey>(paragraph.id, GlobalKey()),
+          ]);
         _error = null;
         _status = _ViewerStatus.ready;
       }
@@ -113,7 +142,14 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
   }
 
   void _retry() {
+    _searchController.clear();
+    _searchFocusNode.unfocus();
     setState(() {
+      _isSearchOpen = false;
+      _searchQuery = '';
+      _searchMatches = const <String>[];
+      _currentMatchIndex = -1;
+      _paragraphKeys.clear();
       _error = null;
       _status = _ViewerStatus.loading;
     });
@@ -245,6 +281,118 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     );
   }
 
+  void _toggleSearch() {
+    if (_isSearchOpen) {
+      _closeSearch();
+      return;
+    }
+    if (_document == null || _status != _ViewerStatus.ready) {
+      return;
+    }
+    setState(() => _isSearchOpen = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _isSearchOpen) {
+        _searchFocusNode.requestFocus();
+      }
+    });
+  }
+
+  void _closeSearch() {
+    _searchController.clear();
+    _searchFocusNode.unfocus();
+    setState(() {
+      _isSearchOpen = false;
+      _searchQuery = '';
+      _searchMatches = const <String>[];
+      _currentMatchIndex = -1;
+    });
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    _searchFocusNode.requestFocus();
+    setState(() {
+      _searchQuery = '';
+      _searchMatches = const <String>[];
+      _currentMatchIndex = -1;
+    });
+  }
+
+  void _onSearchChanged(String value) {
+    final document = _document;
+    final query = value.trim();
+    if (document == null || query.isEmpty) {
+      setState(() {
+        _searchQuery = '';
+        _searchMatches = const <String>[];
+        _currentMatchIndex = -1;
+      });
+      return;
+    }
+
+    final matches = _matchingParagraphIds(document, query);
+    setState(() {
+      _searchQuery = query;
+      _searchMatches = matches;
+      _currentMatchIndex = matches.isEmpty ? -1 : 0;
+    });
+    if (matches.isNotEmpty) {
+      _scrollToSearchMatch(matches.first);
+    }
+  }
+
+  void _moveSearchMatch(int delta) {
+    final count = _searchMatches.length;
+    if (count == 0) {
+      return;
+    }
+    final current = _currentMatchIndex < 0 ? 0 : _currentMatchIndex;
+    final next = (current + delta + count) % count;
+    setState(() => _currentMatchIndex = next);
+    _scrollToSearchMatch(_searchMatches[next]);
+  }
+
+  void _scrollToSearchMatch(String paragraphId) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      final paragraphContext = _paragraphKeys[paragraphId]?.currentContext;
+      if (paragraphContext == null || !paragraphContext.mounted) {
+        return;
+      }
+      unawaited(
+        Scrollable.ensureVisible(
+          paragraphContext,
+          duration: NexorMotion.fast,
+          curve: NexorMotion.standard,
+          alignment: 0,
+        ),
+      );
+    });
+  }
+
+  List<String> _matchingParagraphIds(Document document, String query) {
+    final needle = query.toLowerCase();
+    return <String>[
+      for (final paragraph in _visibleParagraphs(document.sections))
+        if (_paragraphText(paragraph).toLowerCase().contains(needle))
+          paragraph.id,
+    ];
+  }
+
+  String get _searchStatusText {
+    if (_searchQuery.isEmpty) {
+      return 'Type to search this document';
+    }
+    if (_searchMatches.isEmpty) {
+      return 'No matches';
+    }
+    final total = _searchMatches.length;
+    final current = _currentMatchIndex + 1;
+    return '$current of $total ${total == 1 ? 'match' : 'matches'}';
+  }
+
   void _showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
@@ -266,11 +414,22 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       ];
     }
     final document = _document;
+    final hasSearchableContent =
+        document != null && _visibleParagraphs(document.sections).isNotEmpty;
     final hasContents =
         document != null && _titledSections(document.sections).isNotEmpty;
     final canMutate = widget.controller.status == DocumentLibraryStatus.ready &&
         !widget.controller.isMutating;
     return <Widget>[
+      if (hasSearchableContent)
+        IconButton(
+          key: DocumentViewerPage.searchButtonKey,
+          tooltip: _isSearchOpen ? 'Close search' : 'Search document',
+          onPressed: _toggleSearch,
+          isSelected: _isSearchOpen,
+          icon: const Icon(Icons.search),
+          selectedIcon: const Icon(Icons.close),
+        ),
       if (hasContents)
         IconButton(
           key: DocumentViewerPage.contentsButtonKey,
@@ -310,9 +469,33 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
               error: _error,
               onRetry: _retry,
             ),
-          _ViewerStatus.ready => _ViewerContent(
-              document: _document!,
-              sectionKeys: _sectionKeys,
+          _ViewerStatus.ready => Column(
+              children: [
+                if (_isSearchOpen)
+                  _ViewerSearchPanel(
+                    controller: _searchController,
+                    focusNode: _searchFocusNode,
+                    statusText: _searchStatusText,
+                    showClear: _searchController.text.isNotEmpty,
+                    hasMatches: _searchMatches.isNotEmpty,
+                    onChanged: _onSearchChanged,
+                    onSubmitted: (_) {
+                      if (_searchMatches.isNotEmpty) {
+                        _moveSearchMatch(1);
+                      }
+                    },
+                    onClear: _clearSearch,
+                    onPrevious: () => _moveSearchMatch(-1),
+                    onNext: () => _moveSearchMatch(1),
+                  ),
+                Expanded(
+                  child: _ViewerContent(
+                    document: _document!,
+                    sectionKeys: _sectionKeys,
+                    paragraphKeys: _paragraphKeys,
+                  ),
+                ),
+              ],
             ),
         },
       ),
@@ -420,10 +603,12 @@ class _ViewerContent extends StatelessWidget {
   const _ViewerContent({
     required this.document,
     required this.sectionKeys,
+    required this.paragraphKeys,
   });
 
   final Document document;
   final Map<String, GlobalKey> sectionKeys;
+  final Map<String, GlobalKey> paragraphKeys;
 
   @override
   Widget build(BuildContext context) {
@@ -498,6 +683,7 @@ class _ViewerContent extends StatelessWidget {
                   _SectionView(
                     key: sectionKeys[sections[index].id],
                     section: sections[index],
+                    paragraphKeys: paragraphKeys,
                   ),
                 ],
             ],
@@ -509,9 +695,14 @@ class _ViewerContent extends StatelessWidget {
 }
 
 class _SectionView extends StatelessWidget {
-  const _SectionView({super.key, required this.section});
+  const _SectionView({
+    super.key,
+    required this.section,
+    required this.paragraphKeys,
+  });
 
   final DocumentSection section;
+  final Map<String, GlobalKey> paragraphKeys;
 
   @override
   Widget build(BuildContext context) {
@@ -537,15 +728,133 @@ class _SectionView extends StatelessWidget {
         ],
         for (var index = 0; index < paragraphs.length; index++) ...[
           if (index > 0) const SizedBox(height: NexorSpacing.md),
-          Text(
-            paragraphs[index].runs.map((run) => run.text).join(),
-            key: ValueKey<String>(
-              'document-viewer-paragraph-${paragraphs[index].id}',
-            ),
-            style: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
+          _ParagraphView(
+            key: paragraphKeys[paragraphs[index].id],
+            paragraph: paragraphs[index],
           ),
         ],
       ],
+    );
+  }
+}
+
+class _ParagraphView extends StatelessWidget {
+  const _ParagraphView({super.key, required this.paragraph});
+
+  final ParagraphBlock paragraph;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Text(
+      _paragraphText(paragraph),
+      key: ValueKey<String>('document-viewer-paragraph-${paragraph.id}'),
+      style: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
+    );
+  }
+}
+
+class _ViewerSearchPanel extends StatelessWidget {
+  const _ViewerSearchPanel({
+    required this.controller,
+    required this.focusNode,
+    required this.statusText,
+    required this.showClear,
+    required this.hasMatches,
+    required this.onChanged,
+    required this.onSubmitted,
+    required this.onClear,
+    required this.onPrevious,
+    required this.onNext,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final String statusText;
+  final bool showClear;
+  final bool hasMatches;
+  final ValueChanged<String> onChanged;
+  final ValueChanged<String> onSubmitted;
+  final VoidCallback onClear;
+  final VoidCallback onPrevious;
+  final VoidCallback onNext;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Material(
+      color: colorScheme.surface,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: colorScheme.outlineVariant),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            NexorSpacing.xl,
+            NexorSpacing.sm,
+            NexorSpacing.xl,
+            NexorSpacing.xs,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SearchBar(
+                key: DocumentViewerPage.searchFieldKey,
+                controller: controller,
+                focusNode: focusNode,
+                hintText: 'Search document',
+                leading: const Icon(Icons.search),
+                trailing: <Widget>[
+                  if (showClear)
+                    IconButton(
+                      key: DocumentViewerPage.searchClearButtonKey,
+                      tooltip: 'Clear search',
+                      onPressed: onClear,
+                      icon: const Icon(Icons.clear),
+                    ),
+                ],
+                textInputAction: TextInputAction.search,
+                onChanged: onChanged,
+                onSubmitted: onSubmitted,
+                onTapOutside: (_) => focusNode.unfocus(),
+              ),
+              const SizedBox(height: NexorSpacing.xs),
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        statusText,
+                        key: DocumentViewerPage.searchStatusKey,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: DocumentViewerPage.searchPreviousButtonKey,
+                    tooltip: 'Previous match',
+                    onPressed: hasMatches ? onPrevious : null,
+                    icon: const Icon(Icons.keyboard_arrow_up),
+                  ),
+                  IconButton(
+                    key: DocumentViewerPage.searchNextButtonKey,
+                    tooltip: 'Next match',
+                    onPressed: hasMatches ? onNext : null,
+                    icon: const Icon(Icons.keyboard_arrow_down),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -648,6 +957,18 @@ List<DocumentSection> _visibleSections(List<DocumentSection> sections) {
           ))
         section,
   ];
+}
+
+List<ParagraphBlock> _visibleParagraphs(List<DocumentSection> sections) {
+  return <ParagraphBlock>[
+    for (final section in _visibleSections(sections))
+      for (final block in section.blocks)
+        if (block is ParagraphBlock && block.runs.isNotEmpty) block,
+  ];
+}
+
+String _paragraphText(ParagraphBlock paragraph) {
+  return paragraph.runs.map((run) => run.text).join();
 }
 
 List<DocumentSection> _titledSections(List<DocumentSection> sections) {

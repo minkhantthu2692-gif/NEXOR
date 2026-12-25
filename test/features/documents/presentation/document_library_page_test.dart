@@ -278,6 +278,39 @@ Future<void> _openContents(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _openSearch(WidgetTester tester) async {
+  await tester.tap(find.byKey(DocumentViewerPage.searchButtonKey));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _enterSearch(WidgetTester tester, String query) async {
+  await tester.enterText(
+    find.byKey(DocumentViewerPage.searchFieldKey),
+    query,
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tapSearchNext(WidgetTester tester) async {
+  await tester.tap(find.byKey(DocumentViewerPage.searchNextButtonKey));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tapSearchPrevious(WidgetTester tester) async {
+  await tester.tap(find.byKey(DocumentViewerPage.searchPreviousButtonKey));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tapSearchClear(WidgetTester tester) async {
+  await tester.tap(find.byKey(DocumentViewerPage.searchClearButtonKey));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _closeSearch(WidgetTester tester) async {
+  await tester.tap(find.byKey(DocumentViewerPage.searchButtonKey));
+  await tester.pumpAndSettle();
+}
+
 DocumentSection _longSection(String id, String title) {
   return DocumentSection(
     id: id,
@@ -752,6 +785,7 @@ void main() {
     await _settle(tester);
     await _openDocumentCard(tester, 'doc-a');
 
+    expect(find.byKey(DocumentViewerPage.searchButtonKey), findsNothing);
     expect(find.byKey(DocumentViewerPage.contentsButtonKey), findsNothing);
     expect(find.byKey(DocumentViewerPage.renameButtonKey), findsNothing);
     expect(find.byKey(DocumentViewerPage.deleteButtonKey), findsNothing);
@@ -759,6 +793,7 @@ void main() {
     repository.pendingRead!.complete(document);
     await _settle(tester);
 
+    expect(find.byKey(DocumentViewerPage.searchButtonKey), findsOneWidget);
     expect(find.byKey(DocumentViewerPage.contentsButtonKey), findsOneWidget);
     expect(find.byKey(DocumentViewerPage.renameButtonKey), findsOneWidget);
     expect(find.byKey(DocumentViewerPage.deleteButtonKey), findsOneWidget);
@@ -871,9 +906,15 @@ void main() {
     await _openDocumentCard(tester, 'doc-a');
     await _settle(tester);
 
+    expect(find.byKey(DocumentViewerPage.searchButtonKey), findsOneWidget);
     expect(find.byKey(DocumentViewerPage.contentsButtonKey), findsOneWidget);
     expect(find.byKey(DocumentViewerPage.renameButtonKey), findsNothing);
     expect(find.byKey(DocumentViewerPage.deleteButtonKey), findsNothing);
+    await _openSearch(tester);
+    await _enterSearch(tester, 'OVERVIEW');
+    expect(find.text('1 of 1 match'), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.contentKey), findsOneWidget);
+    await _closeSearch(tester);
     await _openContents(tester);
     expect(find.byKey(DocumentViewerPage.contentsSheetKey), findsOneWidget);
     expect(
@@ -892,6 +933,224 @@ void main() {
 
     expect(find.byKey(DocumentViewerPage.contentsSheetKey), findsNothing);
     expect(find.byType(DocumentViewerPage), findsOneWidget);
+  });
+
+  testWidgets(
+      'searches paragraph text case-insensitively and wraps between matches',
+      (tester) async {
+    final document = _document(
+      'doc-a',
+      title: 'Search Notes',
+      sections: <DocumentSection>[
+        DocumentSection(
+          id: 'sec-intro',
+          title: 'Intro',
+          blocks: <DocumentBlock>[
+            ParagraphBlock(
+              id: 'p-first',
+              runs: <TextRun>[TextRun(text: 'First NEEDLE in intro')],
+            ),
+          ],
+        ),
+        _longSection('sec-middle', 'Middle'),
+        DocumentSection(
+          id: 'sec-end',
+          blocks: <DocumentBlock>[
+            ParagraphBlock(
+              id: 'p-last',
+              runs: <TextRun>[
+                TextRun(text: 'Final '),
+                TextRun(text: 'needle'),
+                TextRun(text: ' at the end'),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[document],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-a');
+    await _settle(tester);
+
+    expect(find.byKey(DocumentViewerPage.searchButtonKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.searchFieldKey), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+
+    await _openSearch(tester);
+    expect(find.byKey(DocumentViewerPage.searchFieldKey), findsOneWidget);
+    expect(find.text('Type to search this document'), findsOneWidget);
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byKey(DocumentViewerPage.searchPreviousButtonKey),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byKey(DocumentViewerPage.searchNextButtonKey),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    await _enterSearch(tester, 'NeEdLe');
+    expect(find.text('1 of 2 matches'), findsOneWidget);
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byKey(DocumentViewerPage.contentKey),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    final lastParagraph = find.byKey(
+      const ValueKey<String>('document-viewer-paragraph-p-last'),
+    );
+    expect(tester.getTopLeft(lastParagraph).dy, greaterThan(1200));
+    final firstMatchScroll = scrollable.position.pixels;
+
+    await _tapSearchNext(tester);
+    expect(find.text('2 of 2 matches'), findsOneWidget);
+    expect(scrollable.position.pixels, greaterThan(firstMatchScroll));
+    final lastMatchTop = tester.getTopLeft(lastParagraph).dy;
+    expect(lastMatchTop, lessThan(1200));
+    expect(lastMatchTop, greaterThanOrEqualTo(0));
+    expect(tester.getBottomLeft(lastParagraph).dy, lessThanOrEqualTo(1200));
+
+    await _tapSearchNext(tester);
+    expect(find.text('1 of 2 matches'), findsOneWidget);
+    expect(scrollable.position.pixels, closeTo(firstMatchScroll, 0.5));
+
+    await _tapSearchPrevious(tester);
+    expect(find.text('2 of 2 matches'), findsOneWidget);
+    expect(scrollable.position.pixels, greaterThan(firstMatchScroll));
+
+    final lastScroll = scrollable.position.pixels;
+    await _tapSearchClear(tester);
+    expect(find.text('Type to search this document'), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.searchClearButtonKey), findsNothing);
+    expect(scrollable.position.pixels, closeTo(lastScroll, 0.5));
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byKey(DocumentViewerPage.searchNextButtonKey),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    await _closeSearch(tester);
+    expect(find.byKey(DocumentViewerPage.searchFieldKey), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byKey(DocumentViewerPage.contentKey), findsOneWidget);
+    expect(repository.updateCalls, isEmpty);
+    expect(repository.deleteCalls, isEmpty);
+  });
+
+  testWidgets('shows empty-query and no-match states without changing content',
+      (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document(
+          'doc-a',
+          title: 'Quiet Notes',
+          bodyRuns: const <String>['Calm paragraph'],
+        ),
+      ],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-a');
+    await _settle(tester);
+
+    await _openSearch(tester);
+    expect(find.text('Type to search this document'), findsOneWidget);
+    await _enterSearch(tester, '   ');
+    expect(find.text('Type to search this document'), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.searchClearButtonKey), findsOneWidget);
+
+    await _enterSearch(tester, 'ZEBRA');
+    expect(find.text('No matches'), findsOneWidget);
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byKey(DocumentViewerPage.searchPreviousButtonKey),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byKey(DocumentViewerPage.searchNextButtonKey),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(find.text('Calm paragraph'), findsOneWidget);
+    expect(find.text('Quiet Notes'), findsOneWidget);
+
+    await _tapSearchClear(tester);
+    expect(find.text('Type to search this document'), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.searchClearButtonKey), findsNothing);
+    await _closeSearch(tester);
+
+    expect(find.byKey(DocumentViewerPage.searchFieldKey), findsNothing);
+    expect(find.byKey(DocumentViewerPage.contentKey), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(repository.updateCalls, isEmpty);
+    expect(repository.deleteCalls, isEmpty);
+  });
+
+  testWidgets('hides search when the document has no paragraph text', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document(
+          'doc-empty',
+          title: 'Blank Draft',
+          source: DocumentSourceType.created,
+          sections: <DocumentSection>[
+            DocumentSection(
+              id: 'section-doc-empty',
+              blocks: const <DocumentBlock>[],
+            ),
+          ],
+        ),
+      ],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-empty');
+    await _settle(tester);
+
+    expect(find.byKey(DocumentViewerPage.searchButtonKey), findsNothing);
+    expect(find.byKey(DocumentViewerPage.searchFieldKey), findsNothing);
+    expect(find.byKey(DocumentViewerPage.emptyContentKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.contentsButtonKey), findsNothing);
+    expect(find.byKey(DocumentViewerPage.renameButtonKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.deleteButtonKey), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
   });
 
   testWidgets('renames a document from the viewer and updates the library', (
@@ -1096,6 +1355,7 @@ void main() {
     expect(repository.updateCalls, hasLength(1));
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.byKey(DocumentViewerPage.renamingIndicatorKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.searchButtonKey), findsNothing);
     expect(find.byKey(DocumentViewerPage.renameButtonKey), findsNothing);
     expect(
       tester.widget<Text>(find.byKey(DocumentViewerPage.titleKey)).data,
@@ -1280,6 +1540,7 @@ void main() {
     expect(find.byType(DeleteDocumentDialog), findsNothing);
     expect(find.byType(DocumentViewerPage), findsOneWidget);
     expect(find.byKey(DocumentViewerPage.deletingIndicatorKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.searchButtonKey), findsNothing);
     expect(find.byKey(DocumentViewerPage.deleteButtonKey), findsNothing);
     expect(find.byKey(DocumentViewerPage.renameButtonKey), findsNothing);
     expect(

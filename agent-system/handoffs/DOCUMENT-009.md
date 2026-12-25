@@ -1,6 +1,6 @@
 # Handoff — DOCUMENT-009
 
-- Status: completed (uncommitted/unpushed; commit/push requires separate user authorization)
+- Status: completed; committed as `9bb7a6e` and pushed to `origin/main` (`e52a4ee..9bb7a6e`) with explicit user authorization
 - Agent/tool: opencode
 - Date: 2026-12-25
 
@@ -38,7 +38,7 @@
 - `agent-system/state/BLOCKERS.md`
 - `agent-system/handoffs/DOCUMENT-008.md` (post-push status correction to `e52a4ee`)
 - `agent-system/handoffs/DOCUMENT-009.md` (new)
-- Repository memory: the user's "continue, commit and push" instruction authorized committing/pushing `DOCUMENT-008` and continuing; `DOCUMENT-008` was committed as `e52a4ee` and pushed to `origin/main` (`5ada3ed..e52a4ee`). `DOCUMENT-009` is the completed continued task and remains uncommitted/unpushed pending separate authorization.
+- Repository memory: the user's "continue, commit and push" instruction authorized committing/pushing `DOCUMENT-008` and continuing; `DOCUMENT-008` was committed as `e52a4ee` and pushed to `origin/main` (`5ada3ed..e52a4ee`). `DOCUMENT-009` was subsequently committed as `9bb7a6e` and pushed to `origin/main` (`e52a4ee..9bb7a6e`) with explicit user authorization.
 
 ## Decisions
 
@@ -65,7 +65,7 @@
 - Contents is hidden during viewer loading/error and rename/delete pending states; it is available during stale-library refresh. Rename/delete availability remains unchanged.
 - No page navigation, search, zoom/layout controls, annotations, content editing, import/export, AI, cloud sync, router/deep links, or new dependencies. The viewer still loads once per open/Retry and does not live-refresh external storage changes.
 - Full library remains in memory; no database/index, migrations, or payload-size limits. No Android device/emulator was attached, so on-device behavior is unvalidated. Remote CI through `e52a4ee` was not verified.
-- `DOCUMENT-009` changes remain uncommitted and unpushed pending separate user authorization.
+- `DOCUMENT-009` changes were committed as `9bb7a6e` and pushed to `origin/main` (`e52a4ee..9bb7a6e`) with explicit user authorization.
 
 ## Documentation and state updated
 

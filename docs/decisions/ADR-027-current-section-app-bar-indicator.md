@@ -1,6 +1,6 @@
 # ADR-027: Current-section reading indicator in the viewer app bar
 
-- Status: Accepted (extended by ADR-028 for DOCUMENT-015 viewer reading-progress indicator; contents listing extended by ADR-029 for DOCUMENT-016 untitled-section entries without changing app-bar behavior)
+- Status: Accepted (extended by ADR-028 for DOCUMENT-015 viewer reading-progress indicator; contents listing extended by ADR-029 for DOCUMENT-016 untitled-section entries without changing app-bar behavior; page navigation added separately by ADR-030 for DOCUMENT-017 without changing app-bar behavior)
 - Date: 2026-12-25
 - Related task: DOCUMENT-014
 
@@ -26,7 +26,7 @@ The viewer already stores the tracked current-section ID, recomputes it from the
   - title rename, confirmed deletion, loading/error/Retry, empty-content guidance, read-only viewer behavior, stale-library availability, and pending-mutation hiding of actions;
   - existing app-bar actions, keys, and the document title rendered in the reading content.
 - Keep the change presentation-only: no repository writes, persistence, logging, network access, new dependencies, or domain/model/codec/repository/controller/platform/Kotlin changes.
-- Non-goals: reading-progress bars or percentages (later added by DOCUMENT-015; ADR-028), section position counters, animated title transitions, tapping the title to open contents, auto-scroll, untitled-section contents entries (later added by DOCUMENT-016; ADR-029), in-sheet search/filter, page navigation, zoom/layout controls, annotations, content editing/replace, import/export/share, AI, cloud sync, router/deep links, new dependencies, or domain/model/codec/repository/controller/platform/Kotlin changes.
+- Non-goals: reading-progress bars or percentages (later added by DOCUMENT-015; ADR-028), section position counters, animated title transitions, tapping the title to open contents, auto-scroll, untitled-section contents entries (later added by DOCUMENT-016; ADR-029), in-sheet search/filter, page navigation (later added as bottom page navigation by DOCUMENT-017; ADR-030), zoom/layout controls, annotations, content editing/replace, import/export/share, AI, cloud sync, router/deep links, new dependencies, or domain/model/codec/repository/controller/platform/Kotlin changes.
 
 ## Rationale
 

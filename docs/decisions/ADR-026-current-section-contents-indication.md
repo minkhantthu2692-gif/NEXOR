@@ -1,6 +1,6 @@
 # ADR-026: Current-section indication in the titled-section contents sheet
 
-- Status: Accepted (extended by ADR-027 for DOCUMENT-014 app-bar current-section indicator, ADR-028 for DOCUMENT-015 reading-progress indicator, and ADR-029 for DOCUMENT-016 untitled-section contents entries)
+- Status: Accepted (extended by ADR-027 for DOCUMENT-014 app-bar current-section indicator, ADR-028 for DOCUMENT-015 reading-progress indicator, ADR-029 for DOCUMENT-016 untitled-section contents entries, and ADR-030 for DOCUMENT-017 bottom page navigation, which shares the nearest-anchor measurement)
 - Date: 2026-12-25
 - Related task: DOCUMENT-013
 
@@ -30,7 +30,7 @@ The viewer already renders all visible sections in one non-virtualized `SingleCh
   - the row's existing `ListTile` semantics (including selected/button state) remain enabled, and every row keeps its existing key, title-only content, `Icons.notes_outlined` leading icon, 3-line limit, and pop-with-section-ID tap behavior;
   - because the modal sheet blocks reading interaction while open, the computed selection is evaluated on open; after a row tap and scroll completes, the next open reflects the newly current section.
 - Preserve titles-only contents listing, section jumping, in-document search with occurrence-level counts/navigation and highlighting, title rename, confirmed deletion, loading/error/Retry, empty-content guidance, stale-library availability, read-only behavior, and pending-mutation hiding of actions. Interactions remain presentation-only with no repository writes, persistence, logging, or network access.
-- Non-goals: untitled-section entries (later added by DOCUMENT-016; ADR-029), in-sheet search/filter or previews, auto-scrolling on sheet open, live-updating an open sheet, page navigation, zoom/layout controls, annotations, content editing/replace, import/export/share, AI, cloud sync, router/deep links, new dependencies, or domain/model/codec/repository/controller/platform/Kotlin changes.
+- Non-goals: untitled-section entries (later added by DOCUMENT-016; ADR-029), in-sheet search/filter or previews, auto-scrolling on sheet open, live-updating an open sheet, page navigation (later added as bottom page navigation by DOCUMENT-017; ADR-030), zoom/layout controls, annotations, content editing/replace, import/export/share, AI, cloud sync, router/deep links, new dependencies, or domain/model/codec/repository/controller/platform/Kotlin changes.
 
 ## Rationale
 

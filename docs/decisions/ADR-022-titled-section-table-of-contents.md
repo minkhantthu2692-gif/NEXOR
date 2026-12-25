@@ -1,6 +1,6 @@
 # ADR-022: Titled-section table of contents in the paragraph viewer
 
-- Status: Accepted (extended by ADR-026 for DOCUMENT-013 current-section indication and by ADR-029 for DOCUMENT-016 untitled-section contents entries)
+- Status: Accepted (extended by ADR-026 for DOCUMENT-013 current-section indication, by ADR-029 for DOCUMENT-016 untitled-section contents entries, and by ADR-030 for DOCUMENT-017 bottom page navigation)
 - Date: 2026-12-25
 - Related task: DOCUMENT-009
 
@@ -25,7 +25,7 @@ DOCUMENT-006 delivered a read-only paragraph viewer that renders all visible sec
   - After the sheet closes with a section ID, resolve its key and call `Scrollable.ensureVisible` on the section context with `NexorMotion.medium` duration, `NexorMotion.standard` curve, and `alignment: 0`.
   - Ignore a missing/unmounted key or dismissed sheet.
 - Keep loading, error/Retry, empty-content, read-only content, rename, and delete behavior unchanged. No domain, codec, repository, controller, platform, or dependency changes.
-- Non-goals: untitled-section entries (later added by DOCUMENT-016; ADR-029), search, page navigation, zoom/layout controls, annotations, content editing, import/export, AI, cloud sync, router/deep links, new dependencies, or platform/Kotlin changes.
+- Non-goals: untitled-section entries (later added by DOCUMENT-016; ADR-029), search, page navigation (later added as bottom page navigation by DOCUMENT-017; ADR-030), zoom/layout controls, annotations, content editing, import/export, AI, cloud sync, router/deep links, new dependencies, or platform/Kotlin changes.
 
 ## Rationale
 

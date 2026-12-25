@@ -1,6 +1,6 @@
 # ADR-029: Untitled-section entries in the viewer contents sheet
 
-- Status: Accepted
+- Status: Accepted (extended by ADR-030 for DOCUMENT-017 bottom page navigation, which leaves contents entries and current-section behavior unchanged)
 - Date: 2026-12-25
 - Related task: DOCUMENT-016
 
@@ -26,7 +26,7 @@ Documents can contain visible sections without titles. Those sections render the
   - all-untitled documents show the "Document" app-bar fallback and no selected contents row.
 - Preserve reading progress, paragraph search with occurrence-level counts/navigation and highlighting, title rename, confirmed deletion, loading/error/Retry, empty-content guidance, read-only rendering, stale-library availability, pending-mutation behavior, and back navigation.
 - Keep the change presentation-only: generated labels are not stored in the domain model or repository, and no repository writes, persistence, logging, network access, new dependencies, or platform/Kotlin changes are introduced.
-- Non-goals: user-editable or persisted names for untitled sections, in-sheet search/filter or paragraph previews, untitled-section current-section app-bar titles, in-sheet live refresh, page navigation, zoom/layout controls, annotations, content editing/replace, import/export/share, AI, cloud sync, router/deep links, new dependencies, or domain/model/codec/repository/controller/platform/Kotlin changes.
+- Non-goals: user-editable or persisted names for untitled sections, in-sheet search/filter or paragraph previews, untitled-section current-section app-bar titles, in-sheet live refresh, page navigation (later added as bottom page navigation by DOCUMENT-017; ADR-030), zoom/layout controls, annotations, content editing/replace, import/export/share, AI, cloud sync, router/deep links, new dependencies, or domain/model/codec/repository/controller/platform/Kotlin changes.
 
 ## Rationale
 

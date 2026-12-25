@@ -11,6 +11,7 @@ import 'package:universal_document_studio/features/documents/domain/document.dar
 import 'package:universal_document_studio/features/documents/domain/document_block.dart';
 import 'package:universal_document_studio/features/documents/domain/document_exceptions.dart';
 import 'package:universal_document_studio/features/documents/domain/document_metadata.dart';
+import 'package:universal_document_studio/features/documents/domain/document_page.dart';
 import 'package:universal_document_studio/features/documents/domain/document_provenance.dart';
 import 'package:universal_document_studio/features/documents/domain/document_repository.dart';
 import 'package:universal_document_studio/features/documents/domain/document_section.dart';
@@ -140,6 +141,7 @@ Document _document(
   List<String> authors = const <String>[],
   DocumentSourceType source = DocumentSourceType.imported,
   DateTime? updatedAt,
+  List<DocumentPage> pages = const <DocumentPage>[],
   List<String>? bodyRuns,
   List<DocumentSection>? sections,
 }) {
@@ -157,6 +159,7 @@ Document _document(
       sourceFileName: isCreated ? null : 'source-$id.pdf',
       importedAt: isCreated ? null : _importedAt,
     ),
+    pages: pages,
     sections: sections ??
         <DocumentSection>[
           DocumentSection(
@@ -434,6 +437,40 @@ DocumentSection _longUntitledSection(String id, String prefix) {
         ),
     ],
   );
+}
+
+List<DocumentBlock> _pageParagraphs(
+  String idPrefix,
+  String textPrefix,
+  String pageId, {
+  int count = 40,
+}) {
+  return <DocumentBlock>[
+    for (var index = 0; index < count; index++)
+      ParagraphBlock(
+        id: '$idPrefix-$index',
+        pageId: pageId,
+        runs: <TextRun>[TextRun(text: '$textPrefix paragraph $index')],
+      ),
+  ];
+}
+
+void _expectPageIndicator(
+  WidgetTester tester,
+  String label, {
+  String? positionLabel,
+}) {
+  final indicator = tester.widget<Text>(
+    find.byKey(DocumentViewerPage.pageIndicatorKey),
+  );
+  expect(indicator.data, label);
+  if (positionLabel != null) {
+    expect(find.text(positionLabel), findsOneWidget);
+  }
+}
+
+bool _isPageButtonEnabled(WidgetTester tester, Key key) {
+  return tester.widget<IconButton>(find.byKey(key)).onPressed != null;
 }
 
 void main() {
@@ -738,6 +775,7 @@ void main() {
     expect(find.byKey(DocumentViewerPage.loadingViewKey), findsNothing);
     expect(find.byKey(DocumentViewerPage.contentKey), findsOneWidget);
     expect(find.byKey(DocumentViewerPage.readingProgressKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.pageNavigationBarKey), findsNothing);
     expect(find.byKey(DocumentViewerPage.titleKey), findsOneWidget);
     expect(find.text('Alpha Draft'), findsOneWidget);
     expect(find.text('Ada Lovelace'), findsOneWidget);
@@ -1364,6 +1402,265 @@ void main() {
     _expectReadingProgress(tester, _scrollReadingProgress(scrollable));
     expect(find.byKey(DocumentViewerPage.contentsButtonKey), findsOneWidget);
     semantics.dispose();
+    expect(repository.updateCalls, isEmpty);
+    expect(repository.deleteCalls, isEmpty);
+  });
+
+  testWidgets(
+      'navigates declared pages and tracks the current page while scrolling '
+      'and searching', (tester) async {
+    final document = _document(
+      'doc-pages',
+      title: 'Paged Notes',
+      pages: <DocumentPage>[
+        DocumentPage(id: 'page-1', label: 'Cover'),
+        DocumentPage(id: 'page-2'),
+        DocumentPage(id: 'page-3', label: 'Appendix'),
+      ],
+      sections: <DocumentSection>[
+        DocumentSection(
+          id: 'sec-opening',
+          title: 'Opening',
+          blocks: <DocumentBlock>[
+            ..._pageParagraphs('cover', 'Cover', 'page-1', count: 20),
+            ..._pageParagraphs('middle', 'Middle', 'page-2', count: 30),
+          ],
+        ),
+        DocumentSection(
+          id: 'sec-closing',
+          title: 'Closing',
+          blocks: _pageParagraphs('closing', 'Closing', 'page-3'),
+        ),
+      ],
+    );
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[document],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-pages');
+    await _settle(tester);
+
+    expect(find.byKey(DocumentViewerPage.pageNavigationBarKey), findsOneWidget);
+    _expectPageIndicator(tester, 'Cover', positionLabel: 'Page 1 of 3');
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byKey(DocumentViewerPage.previousPageButtonKey),
+          )
+          .tooltip,
+      'Previous page',
+    );
+    expect(
+      tester
+          .widget<IconButton>(find.byKey(DocumentViewerPage.nextPageButtonKey))
+          .tooltip,
+      'Next page',
+    );
+    expect(
+      _isPageButtonEnabled(tester, DocumentViewerPage.previousPageButtonKey),
+      isFalse,
+    );
+    expect(
+      _isPageButtonEnabled(tester, DocumentViewerPage.nextPageButtonKey),
+      isTrue,
+    );
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byKey(DocumentViewerPage.contentKey),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(scrollable.position.pixels, 0);
+    _expectCurrentSectionTitle(tester, 'Opening');
+    _expectReadingProgress(tester, 0);
+
+    await tester.tap(find.byKey(DocumentViewerPage.nextPageButtonKey));
+    await tester.pumpAndSettle();
+
+    _expectPageIndicator(tester, 'Page 2 of 3');
+    expect(
+      _isPageButtonEnabled(tester, DocumentViewerPage.previousPageButtonKey),
+      isTrue,
+    );
+    expect(
+      _isPageButtonEnabled(tester, DocumentViewerPage.nextPageButtonKey),
+      isTrue,
+    );
+    final page2Offset = scrollable.position.pixels;
+    expect(page2Offset, greaterThan(0));
+    _expectCurrentSectionTitle(tester, 'Opening');
+    _expectReadingProgress(tester, _scrollReadingProgress(scrollable));
+
+    await tester.tap(find.byKey(DocumentViewerPage.nextPageButtonKey));
+    await tester.pumpAndSettle();
+
+    _expectPageIndicator(tester, 'Appendix', positionLabel: 'Page 3 of 3');
+    expect(
+      _isPageButtonEnabled(tester, DocumentViewerPage.previousPageButtonKey),
+      isTrue,
+    );
+    expect(
+      _isPageButtonEnabled(tester, DocumentViewerPage.nextPageButtonKey),
+      isFalse,
+    );
+    expect(scrollable.position.pixels, greaterThan(page2Offset));
+    _expectCurrentSectionTitle(tester, 'Closing');
+    _expectReadingProgress(tester, _scrollReadingProgress(scrollable));
+
+    await tester.drag(
+      find.byKey(DocumentViewerPage.contentKey),
+      const Offset(0, 12000),
+    );
+    await tester.pumpAndSettle();
+
+    expect(scrollable.position.pixels, 0);
+    _expectPageIndicator(tester, 'Cover', positionLabel: 'Page 1 of 3');
+    expect(
+      _isPageButtonEnabled(tester, DocumentViewerPage.previousPageButtonKey),
+      isFalse,
+    );
+    expect(
+      _isPageButtonEnabled(tester, DocumentViewerPage.nextPageButtonKey),
+      isTrue,
+    );
+    _expectCurrentSectionTitle(tester, 'Opening');
+    _expectReadingProgress(tester, 0);
+
+    await _openSearch(tester);
+    await _enterSearch(tester, 'Closing paragraph 0');
+
+    expect(find.text('1 of 1 match'), findsOneWidget);
+    _expectPageIndicator(tester, 'Appendix', positionLabel: 'Page 3 of 3');
+    _expectCurrentSectionTitle(tester, 'Closing');
+    _expectReadingProgress(tester, _scrollReadingProgress(scrollable));
+
+    await _closeSearch(tester);
+
+    _expectPageIndicator(tester, 'Appendix', positionLabel: 'Page 3 of 3');
+    _expectCurrentSectionTitle(tester, 'Closing');
+    expect(repository.updateCalls, isEmpty);
+    expect(repository.deleteCalls, isEmpty);
+  });
+
+  testWidgets(
+      'hides page navigation when pages have no visible linked content or '
+      'fewer than two navigable pages', (tester) async {
+    final unlinked = _document(
+      'doc-unlinked',
+      title: 'Alpha Unlinked',
+      pages: <DocumentPage>[
+        DocumentPage(id: 'page-1'),
+        DocumentPage(id: 'page-2'),
+      ],
+      bodyRuns: const <String>['Unlinked body'],
+    );
+    final singleNavigable = _document(
+      'doc-single',
+      title: 'Beta Single',
+      pages: <DocumentPage>[
+        DocumentPage(id: 'page-1'),
+        DocumentPage(id: 'page-2'),
+      ],
+      sections: <DocumentSection>[
+        DocumentSection(
+          id: 'sec-single',
+          title: 'Only Page',
+          blocks: <DocumentBlock>[
+            ParagraphBlock(
+              id: 'only-page-block',
+              pageId: 'page-1',
+              runs: <TextRun>[TextRun(text: 'Only linked body')],
+            ),
+          ],
+        ),
+      ],
+    );
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[unlinked, singleNavigable],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-unlinked');
+    await _settle(tester);
+
+    expect(find.text('Unlinked body'), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.pageNavigationBarKey), findsNothing);
+
+    await _tapBack(tester);
+    await _openDocumentCard(tester, 'doc-single');
+    await _settle(tester);
+
+    expect(find.text('Only linked body'), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.pageNavigationBarKey), findsNothing);
+    expect(repository.updateCalls, isEmpty);
+    expect(repository.deleteCalls, isEmpty);
+  });
+
+  testWidgets('keeps page navigation when the library is stale', (
+    tester,
+  ) async {
+    final document = _document(
+      'doc-pages',
+      title: 'Field Pages',
+      pages: <DocumentPage>[
+        DocumentPage(id: 'page-1', label: 'First'),
+        DocumentPage(id: 'page-2', label: 'Second'),
+      ],
+      sections: <DocumentSection>[
+        DocumentSection(
+          id: 'sec-first',
+          title: 'Opening',
+          blocks: _pageParagraphs('first', 'First', 'page-1'),
+        ),
+        DocumentSection(
+          id: 'sec-second',
+          title: 'Closing',
+          blocks: _pageParagraphs('second', 'Second', 'page-2'),
+        ),
+      ],
+    );
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[document],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    repository.listError = const DocumentOperationException('offline');
+    unawaited(controller.refresh());
+    await _settle(tester);
+    expect(find.byKey(DocumentLibraryPage.staleBannerKey), findsOneWidget);
+
+    await _openDocumentCard(tester, 'doc-pages');
+    await _settle(tester);
+
+    expect(find.byKey(DocumentViewerPage.searchButtonKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.contentsButtonKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.renameButtonKey), findsNothing);
+    expect(find.byKey(DocumentViewerPage.deleteButtonKey), findsNothing);
+    expect(find.byKey(DocumentViewerPage.pageNavigationBarKey), findsOneWidget);
+    _expectPageIndicator(tester, 'First', positionLabel: 'Page 1 of 2');
+
+    await tester.tap(find.byKey(DocumentViewerPage.nextPageButtonKey));
+    await tester.pumpAndSettle();
+
+    _expectPageIndicator(tester, 'Second', positionLabel: 'Page 2 of 2');
+    _expectCurrentSectionTitle(tester, 'Closing');
+    expect(
+      _isPageButtonEnabled(tester, DocumentViewerPage.nextPageButtonKey),
+      isFalse,
+    );
     expect(repository.updateCalls, isEmpty);
     expect(repository.deleteCalls, isEmpty);
   });

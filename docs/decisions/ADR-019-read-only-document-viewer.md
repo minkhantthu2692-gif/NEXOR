@@ -1,6 +1,6 @@
 # ADR-019: Read-only document viewer from the Home library
 
-- Status: Accepted
+- Status: Accepted (section/page navigation later added by ADR-022/ADR-029 and ADR-030)
 - Date: 2026-12-25
 - Related task: DOCUMENT-006
 
@@ -28,7 +28,7 @@ After DOCUMENT-005, users could create and list local documents on Home, but doc
 - Viewer error states are non-destructive with a Retry button and typed, non-secret guidance for missing documents, newer-schema documents, storage read failures, operation failures, and fallback errors. Retry re-invokes `loadDocument`.
 - Extract the shared provenance label/icon mapping used by the library card and viewer into `lib/features/documents/presentation/document_source_display.dart`.
 - Cards remain openable when the library is in the stale-refresh error state with retained documents because `loadDocument` does not require a ready library.
-- Non-goals: inline editing, rename/delete, share/export/import, section/page navigation, table of contents, search, annotations, zoom/layout controls, AI, cloud sync, router/deep links, schema/codec/repository/controller changes, new dependencies, or platform/Kotlin changes.
+- Non-goals: inline editing, rename/delete, share/export/import, section/page navigation (later added by DOCUMENT-009/DOCUMENT-016 and DOCUMENT-017; ADR-022/ADR-029/ADR-030), table of contents, search, annotations, zoom/layout controls, AI, cloud sync, router/deep links, schema/codec/repository/controller changes, new dependencies, or platform/Kotlin changes.
 
 ## Rationale
 

@@ -9,6 +9,7 @@ import '../application/document_renamer.dart';
 import '../domain/document.dart';
 import '../domain/document_block.dart';
 import '../domain/document_exceptions.dart';
+import '../domain/document_page.dart';
 import '../domain/document_section.dart';
 import 'delete_document_dialog.dart';
 import 'document_source_display.dart';
@@ -50,6 +51,14 @@ class DocumentViewerPage extends StatefulWidget {
   static const Key searchStatusKey = Key('document-viewer-search-status');
   static const Key contentsButtonKey = Key('document-viewer-contents-button');
   static const Key contentsSheetKey = Key('document-viewer-contents-sheet');
+  static const Key pageNavigationBarKey = Key(
+    'document-viewer-page-navigation',
+  );
+  static const Key pageIndicatorKey = Key('document-viewer-page-indicator');
+  static const Key previousPageButtonKey = Key(
+    'document-viewer-page-previous',
+  );
+  static const Key nextPageButtonKey = Key('document-viewer-page-next');
   static const Key renameButtonKey = Key('document-viewer-rename-button');
   static const Key deleteButtonKey = Key('document-viewer-delete-button');
   static const Key renamingIndicatorKey = Key('document-viewer-renaming');
@@ -72,6 +81,8 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
   final Map<String, GlobalKey> _paragraphKeys = <String, GlobalKey>{};
   final ScrollController _scrollController = ScrollController();
   String? _currentSectionId;
+  String? _currentPageId;
+  String? _pendingPageId;
   double _readingProgress = 0;
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
@@ -106,6 +117,8 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       _sectionKeys.clear();
       _paragraphKeys.clear();
       _currentSectionId = null;
+      _currentPageId = null;
+      _pendingPageId = null;
       _readingProgress = 0;
       _error = null;
       _status = _ViewerStatus.loading;
@@ -134,6 +147,8 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     }
     setState(() {
       _currentSectionId = null;
+      _currentPageId = null;
+      _pendingPageId = null;
       _readingProgress = 0;
       if (document == null) {
         _error = widget.controller.operationError;
@@ -173,6 +188,8 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       _currentMatchIndex = -1;
       _paragraphKeys.clear();
       _currentSectionId = null;
+      _currentPageId = null;
+      _pendingPageId = null;
       _readingProgress = 0;
       _error = null;
       _status = _ViewerStatus.loading;
@@ -314,6 +331,64 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     _refreshScrollState();
   }
 
+  Future<void> _jumpToPage(_ViewerPageTarget target) async {
+    if (_status != _ViewerStatus.ready || _document == null) {
+      return;
+    }
+    final paragraphContext =
+        _paragraphKeys[target.firstParagraphId]?.currentContext;
+    if (paragraphContext == null || !paragraphContext.mounted) {
+      return;
+    }
+    setState(() {
+      _pendingPageId = target.page.id;
+      _currentPageId = target.page.id;
+    });
+    try {
+      await Scrollable.ensureVisible(
+        paragraphContext,
+        duration: NexorMotion.medium,
+        curve: NexorMotion.standard,
+        alignment: 0,
+      );
+    } finally {
+      if (mounted && _pendingPageId == target.page.id) {
+        setState(() => _pendingPageId = null);
+      }
+    }
+  }
+
+  int _currentPageIndex(List<_ViewerPageTarget> targets) {
+    final currentPageId = _currentPageId;
+    if (currentPageId == null) {
+      return 0;
+    }
+    final index = targets.indexWhere(
+      (target) => target.page.id == currentPageId,
+    );
+    return index < 0 ? 0 : index;
+  }
+
+  String? _computeCurrentPageId(List<_ViewerPageTarget> targets) {
+    final pendingPageId = _pendingPageId;
+    if (pendingPageId != null) {
+      return pendingPageId;
+    }
+    if (_status != _ViewerStatus.ready ||
+        targets.isEmpty ||
+        !_scrollController.hasClients) {
+      return null;
+    }
+    final anchors = <String, GlobalKey>{};
+    for (final target in targets) {
+      final key = _paragraphKeys[target.firstParagraphId];
+      if (key != null) {
+        anchors[target.page.id] = key;
+      }
+    }
+    return _nearestAnchorId(anchors) ?? targets.first.page.id;
+  }
+
   String? _computeCurrentSectionId() {
     final document = _document;
     if (document == null || !_scrollController.hasClients) {
@@ -323,16 +398,26 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     if (sections.isEmpty) {
       return null;
     }
+    final anchors = <String, GlobalKey>{};
+    for (final section in sections) {
+      final key = _sectionKeys[section.id];
+      if (key != null) {
+        anchors[section.id] = key;
+      }
+    }
+    return _nearestAnchorId(anchors) ?? sections.first.id;
+  }
 
+  String? _nearestAnchorId(Map<String, GlobalKey> anchors) {
     final position = _scrollController.position;
     String? currentId;
     double? nearestDistance;
-    for (final section in sections) {
-      final sectionContext = _sectionKeys[section.id]?.currentContext;
-      if (sectionContext == null || !sectionContext.mounted) {
+    for (final entry in anchors.entries) {
+      final anchorContext = entry.value.currentContext;
+      if (anchorContext == null || !anchorContext.mounted) {
         continue;
       }
-      final renderObject = sectionContext.findRenderObject();
+      final renderObject = anchorContext.findRenderObject();
       if (renderObject is! RenderBox ||
           !renderObject.attached ||
           !renderObject.hasSize) {
@@ -342,15 +427,15 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       if (viewport == null) {
         continue;
       }
-      final sectionTop = viewport.getOffsetToReveal(renderObject, 0.0).offset -
+      final anchorTop = viewport.getOffsetToReveal(renderObject, 0.0).offset -
           position.pixels;
-      final distance = sectionTop.abs();
+      final distance = anchorTop.abs();
       if (nearestDistance == null || distance <= nearestDistance) {
         nearestDistance = distance;
-        currentId = section.id;
+        currentId = entry.key;
       }
     }
-    return currentId ?? sections.first.id;
+    return currentId;
   }
 
   double _computeReadingProgress() {
@@ -374,11 +459,18 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     if (!mounted) {
       return;
     }
+    final document = _document;
+    final pageTargets = document == null || _status != _ViewerStatus.ready
+        ? const <_ViewerPageTarget>[]
+        : _viewerPageTargets(document);
+    final currentPageId = _computeCurrentPageId(pageTargets);
     final currentSectionId = _computeCurrentSectionId();
     final readingProgress = _computeReadingProgress();
-    if (currentSectionId != _currentSectionId ||
+    if (currentPageId != _currentPageId ||
+        currentSectionId != _currentSectionId ||
         readingProgress != _readingProgress) {
       setState(() {
+        _currentPageId = currentPageId;
         _currentSectionId = currentSectionId;
         _readingProgress = readingProgress;
       });
@@ -588,6 +680,11 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
   @override
   Widget build(BuildContext context) {
     final currentSectionTitle = _currentSectionTitle;
+    final document = _document;
+    final pageTargets = _status == _ViewerStatus.ready && document != null
+        ? _viewerPageTargets(document)
+        : const <_ViewerPageTarget>[];
+    final currentPageIndex = _currentPageIndex(pageTargets);
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -641,6 +738,12 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
                     currentSearchOccurrence: _currentSearchOccurrence,
                   ),
                 ),
+                if (pageTargets.length > 1)
+                  _ViewerPageNavigation(
+                    targets: pageTargets,
+                    currentIndex: currentPageIndex,
+                    onSelect: (target) => unawaited(_jumpToPage(target)),
+                  ),
               ],
             ),
         },
@@ -1093,6 +1196,94 @@ class _ViewerSearchPanel extends StatelessWidget {
   }
 }
 
+class _ViewerPageNavigation extends StatelessWidget {
+  const _ViewerPageNavigation({
+    required this.targets,
+    required this.currentIndex,
+    required this.onSelect,
+  });
+
+  final List<_ViewerPageTarget> targets;
+  final int currentIndex;
+  final ValueChanged<_ViewerPageTarget> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final target = targets[currentIndex];
+    final previousTarget = currentIndex > 0 ? targets[currentIndex - 1] : null;
+    final nextTarget =
+        currentIndex < targets.length - 1 ? targets[currentIndex + 1] : null;
+    final pageLabel = target.page.label;
+    final positionLabel = 'Page ${target.position} of ${targets.length}';
+
+    return Material(
+      key: DocumentViewerPage.pageNavigationBarKey,
+      color: colorScheme.surfaceContainer,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: colorScheme.outlineVariant),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: NexorSpacing.sm,
+            vertical: NexorSpacing.xs,
+          ),
+          child: Row(
+            children: [
+              IconButton(
+                key: DocumentViewerPage.previousPageButtonKey,
+                tooltip: 'Previous page',
+                onPressed: previousTarget == null
+                    ? null
+                    : () => onSelect(previousTarget),
+                icon: const Icon(Icons.chevron_left),
+              ),
+              Expanded(
+                child: MergeSemantics(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        pageLabel ?? positionLabel,
+                        key: DocumentViewerPage.pageIndicatorKey,
+                        style: theme.textTheme.titleSmall,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                      ),
+                      if (pageLabel != null)
+                        Text(
+                          positionLabel,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              IconButton(
+                key: DocumentViewerPage.nextPageButtonKey,
+                tooltip: 'Next page',
+                onPressed:
+                    nextTarget == null ? null : () => onSelect(nextTarget),
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SectionContentsSheet extends StatelessWidget {
   const _SectionContentsSheet({
     required this.sections,
@@ -1180,6 +1371,46 @@ List<_SectionContentsEntry> _contentsEntries(List<DocumentSection> sections) {
     );
   }
   return entries;
+}
+
+class _ViewerPageTarget {
+  const _ViewerPageTarget({
+    required this.page,
+    required this.firstParagraphId,
+    required this.position,
+  });
+
+  final DocumentPage page;
+  final String firstParagraphId;
+  final int position;
+}
+
+List<_ViewerPageTarget> _viewerPageTargets(Document document) {
+  if (document.pages.isEmpty) {
+    return const <_ViewerPageTarget>[];
+  }
+  final firstParagraphByPage = <String, String>{};
+  for (final paragraph in _visibleParagraphs(document.sections)) {
+    final pageId = paragraph.pageId;
+    if (pageId != null) {
+      firstParagraphByPage.putIfAbsent(pageId, () => paragraph.id);
+    }
+  }
+  final targets = <_ViewerPageTarget>[];
+  for (final page in document.pages) {
+    final firstParagraphId = firstParagraphByPage[page.id];
+    if (firstParagraphId == null) {
+      continue;
+    }
+    targets.add(
+      _ViewerPageTarget(
+        page: page,
+        firstParagraphId: firstParagraphId,
+        position: targets.length + 1,
+      ),
+    );
+  }
+  return targets;
 }
 
 class _EmptyContentCard extends StatelessWidget {

@@ -1,6 +1,6 @@
 # ADR-028: Viewer reading-progress indicator
 
-- Status: Accepted
+- Status: Accepted (extended by ADR-030 for DOCUMENT-017 bottom page navigation, which shares the viewer's scroll/layout refresh without changing reading progress)
 - Date: 2026-12-25
 - Related task: DOCUMENT-015
 
@@ -28,7 +28,7 @@ DOCUMENT-013 (ADR-026) added current-section tracking and contents highlighting,
   - in-document search matching, occurrence counts/navigation/wrapping, highlighting, clear/close states, and search-panel layout;
   - title rename, confirmed deletion, loading/error/Retry, empty-content guidance, read-only rendering, stale-library availability, pending-mutation action visibility/progress, back navigation, and the reading-content document title.
 - Keep the change presentation-only: no repository writes, persistence, logging, network access, new dependencies, or domain/model/codec/repository/controller/platform/Kotlin changes.
-- Non-goals: page navigation or page numbers, section position counters, precise percentage labels on screen, time-remaining estimates, jump-to-percentage, bookmarking, in-sheet search/filter, editor/replace, annotations, import/export/share, AI, cloud sync, router/deep links, new dependencies, or domain/model/codec/repository/controller/platform/Kotlin changes.
+- Non-goals: page navigation or page numbers (later added as bottom page navigation by DOCUMENT-017; ADR-030), section position counters, precise percentage labels on screen, time-remaining estimates, jump-to-percentage, bookmarking, in-sheet search/filter, editor/replace, annotations, import/export/share, AI, cloud sync, router/deep links, new dependencies, or domain/model/codec/repository/controller/platform/Kotlin changes.
 
 ## Rationale
 

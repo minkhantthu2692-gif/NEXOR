@@ -32,6 +32,9 @@ class DocumentViewerPage extends StatefulWidget {
   static const Key errorViewKey = Key('document-viewer-error');
   static const Key retryButtonKey = Key('document-viewer-retry-button');
   static const Key contentKey = Key('document-viewer-content');
+  static const Key readingProgressKey = Key(
+    'document-viewer-reading-progress',
+  );
   static const Key titleKey = Key('document-viewer-title');
   static const Key currentSectionTitleKey = Key(
     'document-viewer-current-section-title',
@@ -69,6 +72,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
   final Map<String, GlobalKey> _paragraphKeys = <String, GlobalKey>{};
   final ScrollController _scrollController = ScrollController();
   String? _currentSectionId;
+  double _readingProgress = 0;
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   bool _isSearchOpen = false;
@@ -79,7 +83,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
   @override
   void initState() {
     super.initState();
-    _scrollController.addListener(_refreshCurrentSection);
+    _scrollController.addListener(_refreshScrollState);
     unawaited(_load());
   }
 
@@ -102,6 +106,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       _sectionKeys.clear();
       _paragraphKeys.clear();
       _currentSectionId = null;
+      _readingProgress = 0;
       _error = null;
       _status = _ViewerStatus.loading;
       unawaited(_load());
@@ -114,7 +119,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     _renameToken++;
     _deleteToken++;
     _scrollController
-      ..removeListener(_refreshCurrentSection)
+      ..removeListener(_refreshScrollState)
       ..dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
@@ -129,6 +134,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     }
     setState(() {
       _currentSectionId = null;
+      _readingProgress = 0;
       if (document == null) {
         _error = widget.controller.operationError;
         _status = _ViewerStatus.error;
@@ -153,7 +159,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     });
     if (document != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _refreshCurrentSection();
+        _refreshScrollState();
       });
     }
   }
@@ -168,6 +174,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       _currentMatchIndex = -1;
       _paragraphKeys.clear();
       _currentSectionId = null;
+      _readingProgress = 0;
       _error = null;
       _status = _ViewerStatus.loading;
     });
@@ -305,7 +312,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       curve: NexorMotion.standard,
       alignment: 0,
     );
-    _refreshCurrentSection();
+    _refreshScrollState();
   }
 
   String? _computeCurrentSectionId() {
@@ -347,13 +354,35 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     return currentId ?? sections.first.id;
   }
 
-  void _refreshCurrentSection() {
+  double _computeReadingProgress() {
+    if (_status != _ViewerStatus.ready ||
+        _document == null ||
+        !_scrollController.hasClients) {
+      return 0;
+    }
+    final position = _scrollController.position;
+    if (!position.hasContentDimensions || !position.hasViewportDimension) {
+      return 0;
+    }
+    final maxScrollExtent = position.maxScrollExtent;
+    if (maxScrollExtent <= 0) {
+      return 1;
+    }
+    return (position.pixels / maxScrollExtent).clamp(0.0, 1.0).toDouble();
+  }
+
+  void _refreshScrollState() {
     if (!mounted) {
       return;
     }
     final currentSectionId = _computeCurrentSectionId();
-    if (currentSectionId != _currentSectionId) {
-      setState(() => _currentSectionId = currentSectionId);
+    final readingProgress = _computeReadingProgress();
+    if (currentSectionId != _currentSectionId ||
+        readingProgress != _readingProgress) {
+      setState(() {
+        _currentSectionId = currentSectionId;
+        _readingProgress = readingProgress;
+      });
     }
   }
 
@@ -366,7 +395,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       return;
     }
     setState(() => _isSearchOpen = true);
-    _refreshCurrentSectionAfterLayout();
+    _refreshScrollStateAfterLayout();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _isSearchOpen) {
         _searchFocusNode.requestFocus();
@@ -383,7 +412,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       _searchOccurrences = const <_SearchOccurrence>[];
       _currentMatchIndex = -1;
     });
-    _refreshCurrentSectionAfterLayout();
+    _refreshScrollStateAfterLayout();
   }
 
   String? get _currentSectionTitle {
@@ -406,9 +435,9 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     return sections.first.title;
   }
 
-  void _refreshCurrentSectionAfterLayout() {
+  void _refreshScrollStateAfterLayout() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _refreshCurrentSection();
+      _refreshScrollState();
     });
   }
 
@@ -572,6 +601,9 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
               : 'Current section: $currentSectionTitle',
         ),
         actions: _buildActions(),
+        bottom: _status == _ViewerStatus.ready
+            ? _ViewerReadingProgress(value: _readingProgress)
+            : null,
       ),
       body: SafeArea(
         top: false,
@@ -614,6 +646,27 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
             ),
         },
       ),
+    );
+  }
+}
+
+class _ViewerReadingProgress extends StatelessWidget
+    implements PreferredSizeWidget {
+  const _ViewerReadingProgress({required this.value});
+
+  final double value;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(NexorSpacing.xs);
+
+  @override
+  Widget build(BuildContext context) {
+    return LinearProgressIndicator(
+      key: DocumentViewerPage.readingProgressKey,
+      value: value,
+      minHeight: NexorSpacing.xs,
+      semanticsLabel: 'Reading progress',
+      semanticsValue: '${(value * 100).round()}%',
     );
   }
 }

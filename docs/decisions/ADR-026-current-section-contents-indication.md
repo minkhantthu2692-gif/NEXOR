@@ -1,6 +1,6 @@
 # ADR-026: Current-section indication in the titled-section contents sheet
 
-- Status: Accepted (extended by ADR-027 for DOCUMENT-014 app-bar current-section indicator)
+- Status: Accepted (extended by ADR-027 for DOCUMENT-014 app-bar current-section indicator and ADR-028 for DOCUMENT-015 reading-progress indicator)
 - Date: 2026-12-25
 - Related task: DOCUMENT-013
 
@@ -46,6 +46,7 @@ Measuring existing section render boxes against the existing scroll position giv
 - Title-only rename changes metadata but not section IDs/titles, so the current-section ID and section keys remain valid across a rename. Reload, Retry, and controller/document-ID replacement clear the ID and rebuild keys.
 - No new dependencies or platform code were added.
 - DOCUMENT-014 (ADR-027) later reused this tracked current-section state to show the current section title in the viewer app bar, keeping the contents highlight behavior unchanged.
+- DOCUMENT-015 (ADR-028) later extended the same scroll/layout refresh to also compute a viewer reading-progress value, without changing the contents highlight behavior.
 
 ## Validation notes
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -320,6 +321,37 @@ Future<void> _openSearch(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+double _scrollReadingProgress(ScrollableState scrollable) {
+  final position = scrollable.position;
+  if (position.maxScrollExtent <= 0) {
+    return 1;
+  }
+  return (position.pixels / position.maxScrollExtent)
+      .clamp(0.0, 1.0)
+      .toDouble();
+}
+
+void _expectReadingProgress(WidgetTester tester, double expected) {
+  final finder = find.byKey(DocumentViewerPage.readingProgressKey);
+  expect(finder, findsOneWidget);
+  final indicator = tester.widget<LinearProgressIndicator>(finder);
+  expect(indicator.value, closeTo(expected, 0.0001));
+  expect(indicator.minHeight, NexorSpacing.xs);
+  expect(indicator.semanticsLabel, 'Reading progress');
+  final percent = '${(expected * 100).round()}%';
+  expect(indicator.semanticsValue, percent);
+  expect(
+    tester.getSemantics(finder),
+    isSemantics(
+      label: 'Reading progress',
+      value: percent,
+      minValue: '0',
+      maxValue: '100',
+      role: ui.SemanticsRole.progressBar,
+    ),
+  );
+}
+
 Future<void> _enterSearch(WidgetTester tester, String query) async {
   await tester.enterText(
     find.byKey(DocumentViewerPage.searchFieldKey),
@@ -386,6 +418,19 @@ DocumentSection _longSection(String id, String title) {
         ParagraphBlock(
           id: '$id-block-$index',
           runs: <TextRun>[TextRun(text: '$title paragraph $index')],
+        ),
+    ],
+  );
+}
+
+DocumentSection _longUntitledSection(String id, String prefix) {
+  return DocumentSection(
+    id: id,
+    blocks: <DocumentBlock>[
+      for (var index = 0; index < 30; index++)
+        ParagraphBlock(
+          id: '$id-block-$index',
+          runs: <TextRun>[TextRun(text: '$prefix paragraph $index')],
         ),
     ],
   );
@@ -685,12 +730,14 @@ void main() {
     expect(find.text('Loading document…'), findsOneWidget);
     expect(repository.readCalls, <String>['doc-a']);
     expect(find.text('Alpha Draft'), findsNothing);
+    expect(find.byKey(DocumentViewerPage.readingProgressKey), findsNothing);
 
     repository.pendingRead!.complete(document);
     await _settle(tester);
 
     expect(find.byKey(DocumentViewerPage.loadingViewKey), findsNothing);
     expect(find.byKey(DocumentViewerPage.contentKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.readingProgressKey), findsOneWidget);
     expect(find.byKey(DocumentViewerPage.titleKey), findsOneWidget);
     expect(find.text('Alpha Draft'), findsOneWidget);
     expect(find.text('Ada Lovelace'), findsOneWidget);
@@ -713,6 +760,7 @@ void main() {
   testWidgets('shows empty-content guidance for a document with no text', (
     tester,
   ) async {
+    final semantics = tester.ensureSemantics();
     final repository = _FakeDocumentRepository(
       documents: <Document>[
         _document(
@@ -750,6 +798,16 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(DocumentViewerPage.errorViewKey), findsNothing);
+    _expectReadingProgress(tester, 1);
+    _expectCurrentSectionTitle(tester, 'Document', isCurrentSection: false);
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byKey(DocumentViewerPage.contentKey),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(scrollable.position.maxScrollExtent, 0);
+    semantics.dispose();
   });
 
   testWidgets('shows a viewer error and retry reloads the document', (
@@ -778,6 +836,7 @@ void main() {
     );
     expect(find.byKey(DocumentViewerPage.retryButtonKey), findsOneWidget);
     expect(find.byKey(DocumentViewerPage.contentKey), findsNothing);
+    expect(find.byKey(DocumentViewerPage.readingProgressKey), findsNothing);
 
     repository.readError = null;
     await tester.tap(find.byKey(DocumentViewerPage.retryButtonKey));
@@ -786,6 +845,7 @@ void main() {
     expect(repository.readCalls, hasLength(2));
     expect(find.byKey(DocumentViewerPage.errorViewKey), findsNothing);
     expect(find.byKey(DocumentViewerPage.contentKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.readingProgressKey), findsOneWidget);
     expect(find.text('Alpha Draft'), findsOneWidget);
     expect(find.text('Body of doc-a'), findsOneWidget);
   });
@@ -1100,6 +1160,209 @@ void main() {
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
     expect(find.byKey(DocumentViewerPage.contentsSheetKey), findsNothing);
+    expect(repository.updateCalls, isEmpty);
+    expect(repository.deleteCalls, isEmpty);
+  });
+
+  testWidgets(
+      'tracks reading progress while scrolling, jumping contents, and '
+      'searching', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final document = _document(
+      'doc-a',
+      title: 'Long Notes',
+      sections: <DocumentSection>[
+        DocumentSection(
+          id: 'sec-untitled',
+          blocks: <DocumentBlock>[
+            ParagraphBlock(
+              id: 'block-untitled',
+              runs: <TextRun>[TextRun(text: 'Untitled body')],
+            ),
+          ],
+        ),
+        _longSection('sec-a', 'Overview'),
+        _longSection('sec-b', 'Details'),
+        _longSection('sec-c', 'Appendix'),
+      ],
+    );
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[document],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-a');
+    await _settle(tester);
+
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byKey(DocumentViewerPage.contentKey),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(scrollable.position.pixels, 0);
+    _expectReadingProgress(tester, 0);
+    _expectCurrentSectionTitle(tester, 'Overview');
+
+    await _openContents(tester);
+    await tester.tap(
+      find.byKey(
+        const ValueKey<String>('document-viewer-contents-item-sec-b'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final detailsProgress = _scrollReadingProgress(scrollable);
+    expect(detailsProgress, greaterThan(0));
+    expect(detailsProgress, lessThan(1));
+    _expectReadingProgress(tester, detailsProgress);
+    _expectCurrentSectionTitle(tester, 'Details');
+
+    await _openContents(tester);
+    await tester.tap(
+      find.byKey(
+        const ValueKey<String>('document-viewer-contents-item-sec-c'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final appendixProgress = _scrollReadingProgress(scrollable);
+    expect(appendixProgress, greaterThan(detailsProgress));
+    expect(appendixProgress, lessThan(1));
+    _expectReadingProgress(tester, appendixProgress);
+    _expectCurrentSectionTitle(tester, 'Appendix');
+
+    await tester.drag(
+      find.byKey(DocumentViewerPage.contentKey),
+      const Offset(0, -12000),
+    );
+    await tester.pumpAndSettle();
+    expect(scrollable.position.pixels, scrollable.position.maxScrollExtent);
+    _expectReadingProgress(tester, 1);
+    _expectCurrentSectionTitle(tester, 'Appendix');
+
+    await tester.drag(
+      find.byKey(DocumentViewerPage.contentKey),
+      const Offset(0, 12000),
+    );
+    await tester.pumpAndSettle();
+    expect(scrollable.position.pixels, 0);
+    _expectReadingProgress(tester, 0);
+    _expectCurrentSectionTitle(tester, 'Overview');
+
+    await _openSearch(tester);
+    await _enterSearch(tester, 'Details paragraph 0');
+    final searchDetailsProgress = _scrollReadingProgress(scrollable);
+    expect(searchDetailsProgress, greaterThan(0));
+    expect(searchDetailsProgress, lessThan(1));
+    _expectReadingProgress(tester, searchDetailsProgress);
+    _expectCurrentSectionTitle(tester, 'Details');
+    expect(find.text('1 of 1 match'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(DocumentViewerPage.searchFieldKey),
+      'Appendix paragraph 0',
+    );
+    await tester.pumpAndSettle();
+    final searchAppendixProgress = _scrollReadingProgress(scrollable);
+    expect(searchAppendixProgress, greaterThan(searchDetailsProgress));
+    expect(searchAppendixProgress, lessThan(1));
+    _expectReadingProgress(tester, searchAppendixProgress);
+    _expectCurrentSectionTitle(tester, 'Appendix');
+    expect(find.text('1 of 1 match'), findsOneWidget);
+
+    await _closeSearch(tester);
+    _expectReadingProgress(tester, _scrollReadingProgress(scrollable));
+    _expectCurrentSectionTitle(tester, 'Appendix');
+    expect(find.byKey(DocumentViewerPage.searchFieldKey), findsNothing);
+    semantics.dispose();
+    expect(repository.updateCalls, isEmpty);
+    expect(repository.deleteCalls, isEmpty);
+  });
+
+  testWidgets('tracks reading progress for a document without titled sections',
+      (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final document = _document(
+      'doc-untitled',
+      title: 'Plain Long Notes',
+      sections: <DocumentSection>[
+        _longUntitledSection('sec-untitled-a', 'First'),
+        _longUntitledSection('sec-untitled-b', 'Second'),
+      ],
+    );
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[document],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-untitled');
+    await _settle(tester);
+
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byKey(DocumentViewerPage.contentKey),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(scrollable.position.pixels, 0);
+    expect(scrollable.position.maxScrollExtent, greaterThan(0));
+    expect(find.byKey(DocumentViewerPage.contentsButtonKey), findsNothing);
+    expect(find.byKey(DocumentViewerPage.searchButtonKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.renameButtonKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.deleteButtonKey), findsOneWidget);
+    _expectReadingProgress(tester, 0);
+    _expectCurrentSectionTitle(tester, 'Document', isCurrentSection: false);
+
+    await tester.drag(
+      find.byKey(DocumentViewerPage.contentKey),
+      const Offset(0, -600),
+    );
+    await tester.pumpAndSettle();
+    final middleProgress = _scrollReadingProgress(scrollable);
+    expect(middleProgress, greaterThan(0));
+    expect(middleProgress, lessThan(1));
+    _expectReadingProgress(tester, middleProgress);
+    _expectCurrentSectionTitle(tester, 'Document', isCurrentSection: false);
+
+    await tester.drag(
+      find.byKey(DocumentViewerPage.contentKey),
+      const Offset(0, -12000),
+    );
+    await tester.pumpAndSettle();
+    expect(scrollable.position.pixels, scrollable.position.maxScrollExtent);
+    _expectReadingProgress(tester, 1);
+    _expectCurrentSectionTitle(tester, 'Document', isCurrentSection: false);
+
+    await tester.drag(
+      find.byKey(DocumentViewerPage.contentKey),
+      const Offset(0, 12000),
+    );
+    await tester.pumpAndSettle();
+    expect(scrollable.position.pixels, 0);
+    _expectReadingProgress(tester, 0);
+
+    await _openSearch(tester);
+    await _enterSearch(tester, 'Second paragraph 0');
+    final searchProgress = _scrollReadingProgress(scrollable);
+    expect(searchProgress, greaterThan(0));
+    expect(searchProgress, lessThan(1));
+    _expectReadingProgress(tester, searchProgress);
+    _expectCurrentSectionTitle(tester, 'Document', isCurrentSection: false);
+    expect(find.text('1 of 1 match'), findsOneWidget);
+
+    await _closeSearch(tester);
+    _expectReadingProgress(tester, _scrollReadingProgress(scrollable));
+    expect(find.byKey(DocumentViewerPage.contentsButtonKey), findsNothing);
+    semantics.dispose();
     expect(repository.updateCalls, isEmpty);
     expect(repository.deleteCalls, isEmpty);
   });

@@ -1,6 +1,6 @@
 # ADR-027: Current-section reading indicator in the viewer app bar
 
-- Status: Accepted
+- Status: Accepted (extended by ADR-028 for DOCUMENT-015 viewer reading-progress indicator)
 - Date: 2026-12-25
 - Related task: DOCUMENT-014
 
@@ -26,7 +26,7 @@ The viewer already stores the tracked current-section ID, recomputes it from the
   - title rename, confirmed deletion, loading/error/Retry, empty-content guidance, read-only viewer behavior, stale-library availability, and pending-mutation hiding of actions;
   - existing app-bar actions, keys, and the document title rendered in the reading content.
 - Keep the change presentation-only: no repository writes, persistence, logging, network access, new dependencies, or domain/model/codec/repository/controller/platform/Kotlin changes.
-- Non-goals: reading-progress bars or percentages, section position counters, animated title transitions, tapping the title to open contents, auto-scroll, untitled-section contents entries, in-sheet search/filter, page navigation, zoom/layout controls, annotations, content editing/replace, import/export/share, AI, cloud sync, router/deep links, new dependencies, or domain/model/codec/repository/controller/platform/Kotlin changes.
+- Non-goals: reading-progress bars or percentages (a reading-progress bar was later added by DOCUMENT-015; ADR-028), section position counters, animated title transitions, tapping the title to open contents, auto-scroll, untitled-section contents entries, in-sheet search/filter, page navigation, zoom/layout controls, annotations, content editing/replace, import/export/share, AI, cloud sync, router/deep links, new dependencies, or domain/model/codec/repository/controller/platform/Kotlin changes.
 
 ## Rationale
 
@@ -40,6 +40,7 @@ The viewer already computes and maintains the current section for the contents s
 - The indicator inherits DOCUMENT-013's limitations: only titled visible sections are candidates, measurement occurs on scroll/layout refreshes over the non-virtualized scroll view, and an untitled section at the viewport top is represented by whichever titled section is nearest.
 - Because the indicator is derived from state that is only recomputed when scroll/viewport geometry changes, title changes from metadata-only rename do not disturb it, and reload/Retry/controller or document-ID replacement falls back to the loading title until the new document is ready.
 - No new dependencies or platform code were added.
+- DOCUMENT-015 (ADR-028) later added a reading-progress bar under the same ready app bar while leaving the current-section title, actions, and refresh behavior unchanged.
 
 ## Validation notes
 
@@ -50,4 +51,4 @@ The viewer already computes and maintains the current section for the contents s
 - `flutter build apk --debug --target-platform android-arm64`: passed (Gradle task reported 13.8s), producing `build/app/outputs/flutter-apk/app-debug.apk` (100,468,672 bytes).
 - No Android device/emulator was attached (`adb devices -l` was empty), so installation and on-device runtime behavior were not validated.
 - `git -c http.version=HTTP/1.1 ls-remote origin refs/heads/main` previously confirmed `origin/main` at `e8c36fa` (`DOCUMENT-012` pushed); remote CI through `e8c36fa` was not verified.
-- `DOCUMENT-013` and `DOCUMENT-014` changes were committed as `c7c5e30` and pushed to `origin/main` with explicit user authorization; `ls-remote` confirmed `origin/main` at `c7c5e30`; remote CI through `c7c5e30` was not verified.
+- `DOCUMENT-013` and `DOCUMENT-014` changes were committed as `c7c5e30` and pushed to `origin/main` with explicit user authorization; `ls-remote` confirmed `origin/main` at `c7c5e30`; remote CI through `c7c5e30` was not verified. The follow-up status commit `0f97228` records that push state; remote CI through `0f97228` was not verified.

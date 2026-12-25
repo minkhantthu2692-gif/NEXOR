@@ -1,6 +1,6 @@
 # Handoff — DOCUMENT-015
 
-- Status: completed and validated; uncommitted and unpushed at handoff
+- Status: completed; committed and pushed as `9e2c089` with explicit user authorization
 - Agent/tool: opencode
 - Date: 2026-12-25
 
@@ -61,28 +61,35 @@
 - `flutter test test/features/documents/presentation/document_library_page_test.dart -r compact` — passed, 36 tests.
 - `flutter build apk --debug --target-platform android-arm64` — passed (Gradle task reported 14.0s); `build/app/outputs/flutter-apk/app-debug.apk` is 100,470,364 bytes (timestamp 12/25/2026 5:27:22 PM).
 - No Android device/emulator was attached (`adb devices -l` empty); installation and on-device runtime behavior were not validated.
-- Baseline `main` and `origin/main` are at `0f97228` before these uncommitted changes. Remote CI through `0f97228` was not verified.
+- Baseline `main` and `origin/main` were at `0f97228` before these changes; after explicit user authorization they were committed as `9e2c089` and pushed to `origin/main` (`0f97228..9e2c089`). Remote CI through `9e2c089` was not verified.
 
 ## Known limitations / blockers
 
 - Reading progress is a linear ratio of scroll offset to `maxScrollExtent`, not a page count, section position counter, or time-remaining estimate; percentages are rounded to whole percent for semantics only.
 - Progress is hidden during loading/error, appears at 0% for scrollable documents at the top and 100% for documents with no scrollable overflow once ready; no visible percentage text or animation exists.
 - Progress relies on the existing non-virtualized `SingleChildScrollView`; a future virtualized reader would need a different calculation. A layout change without the existing refresh triggers (for example, an external relayout not caused by load/search panel) may wait for the next scroll or refresh before updating.
-- No Android device/emulator was attached; on-device behavior is unvalidated. Remote CI through `0f97228` was not verified.
-- No commit or push authorization was given for `DOCUMENT-015`; all changes remain in the working tree.
+- No Android device/emulator was attached; on-device behavior is unvalidated. Remote CI through `9e2c089` was not verified.
+- Commit and push were explicitly authorized after this handoff; `DOCUMENT-015` was committed as `9e2c089` and pushed to `origin/main`.
 
 ## Documentation and state updated
 
 - Added `docs/decisions/ADR-028-viewer-reading-progress-indicator.md`; marked ADR-026 and ADR-027 as extended by ADR-028.
 - Updated `README.md` and `docs/ARCHITECTURE.md` (new DOCUMENT-015 section and overview references), `docs/DESIGN_SYSTEM.md`, `docs/ROADMAP.md`, `docs/SECURITY.md`, and `docs/TECH_STACK.md` for the reading-progress bar, semantics, refresh triggers, boundaries, and validation results.
-- Updated all `agent-system/state/*` files at handoff time to record `DOCUMENT-015` complete but uncommitted/unpushed, baseline `0f97228`, 246 total tests (162 documents-related), 36 page tests, APK result, limitations, and the suggested next task.
+- Updated all `agent-system/state/*` files at handoff time to record `DOCUMENT-015` complete, 246 total tests (162 documents-related), 36 page tests, APK result, limitations, and the suggested next task. After the authorized commit/push, active state, ADR-028, and README files were updated to record `9e2c089` pushed to `origin/main`.
+
+## Post-handoff commit and push
+
+- After this handoff, the user explicitly instructed "commit, push and continue".
+- `DOCUMENT-015` was committed as `9e2c089` (`feat: add viewer reading-progress indicator (DOCUMENT-015; ADR-028)`) and pushed to `origin/main` (`0f97228..9e2c089`).
+- `git -c http.version=HTTP/1.1 ls-remote origin refs/heads/main` confirmed `origin/main` at `9e2c089`. Remote CI through `9e2c089` was not verified.
+- The user's "continue" instruction was treated as authorization for the suggested next task, `DOCUMENT-016`.
 
 ## Remaining work within this task
 
-- None; implementation, tests, documentation, state, and handoff are complete. Commit/push was not authorized and was not performed.
+- None; implementation, tests, documentation, state, and handoff are complete. Commit and push were executed as `9e2c089` after explicit user authorization.
 
 ## Suggested next task (not authorized)
 
 - `DOCUMENT-016` — Add untitled sections to the viewer's contents sheet with accessible fallback labels: keep titled sections listed in document order, let untitled visible sections be discovered and jumped to as well, preserve current-section highlighting/ties, app-bar current-section title behavior, search counts/navigation/highlighting, reading progress, rename, delete, loading/error/Retry, empty-content, stale-library availability, and pending-mutation behavior, and add widget tests for documents with untitled sections and mixed titled/untitled sections. No page navigation, in-sheet search/filter, editor/replace, import/export, AI, cloud sync, or new dependencies.
 
-**Required final state: STOPPED — waiting for user instruction.**
+**Handoff final state was STOPPED — waiting for user instruction; the subsequent user instruction is tracked in `DOCUMENT-016`.**

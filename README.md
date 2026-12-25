@@ -31,7 +31,7 @@ Remote `origin` is configured to:
 
 Default branch: `main`. Never push secrets, API keys, personal documents, local databases, generated exports, or private test fixtures. See `docs/GIT_WORKFLOW.md`.
 
-CI: `.github/workflows/ci.yml` runs on pushes and pull requests to `main` (format check, `flutter analyze`, `flutter test`) with Flutter 3.47.8. Remote CI run status for recent pushes (through `0f97228`) has not been verified from this environment.
+CI: `.github/workflows/ci.yml` runs on pushes and pull requests to `main` (format check, `flutter analyze`, `flutter test`) with Flutter 3.47.8. Remote CI run status for recent pushes (through `9e2c089`) has not been verified from this environment.
 
 ## Project maturity
 

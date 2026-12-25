@@ -51,4 +51,4 @@ The existing scroll position is the simplest stable source for coarse reading pr
 - `flutter test test/features/documents/presentation/document_library_page_test.dart -r compact`: passed, 36 tests.
 - `flutter build apk --debug --target-platform android-arm64`: passed (Gradle task reported 14.0s), producing `build/app/outputs/flutter-apk/app-debug.apk` (100,470,364 bytes).
 - No Android device/emulator was attached (`adb devices -l` was empty), so installation and on-device runtime behavior were not validated.
-- `DOCUMENT-015` changes remain uncommitted and unpushed at handoff; baseline `main` and `origin/main` are at `0f97228` before these changes. Remote CI through `0f97228` was not verified.
+- `DOCUMENT-015` was committed as `9e2c089` and pushed to `origin/main` (`0f97228..9e2c089`) with explicit user authorization; `ls-remote` confirmed `origin/main` at `9e2c089`. Remote CI through `9e2c089` was not verified.

@@ -1,6 +1,6 @@
 # Handoff — DOCUMENT-014
 
-- Status: completed (uncommitted/unpushed; commit/push requires separate user authorization)
+- Status: completed; committed and pushed as `c7c5e30` with explicit user authorization
 - Agent/tool: opencode
 - Date: 2026-12-25
 
@@ -46,7 +46,7 @@ DOCUMENT-014 changes:
 - `agent-system/state/BLOCKERS.md`
 - `agent-system/state/NEXT_ACTIONS.md`
 
-Pre-existing uncommitted DOCUMENT-013 changes remain in the working tree and are listed in `agent-system/handoffs/DOCUMENT-013.md` (viewer/controller changes are in the same two code/test files; docs include the ADR-022/024/025 and ADR-026 edits from that task).
+At handoff time, pre-existing uncommitted DOCUMENT-013 changes remained in the working tree and are listed in `agent-system/handoffs/DOCUMENT-013.md` (viewer/controller changes are in the same two code/test files; docs include the ADR-022/024/025 and ADR-026 edits from that task); both tasks were subsequently committed and pushed together as `c7c5e30`.
 
 ## Decisions
 
@@ -64,7 +64,7 @@ Pre-existing uncommitted DOCUMENT-013 changes remain in the working tree and are
 - `flutter test test/features/documents/presentation/document_library_page_test.dart -r compact` — passed, 34 tests.
 - `flutter build apk --debug --target-platform android-arm64` — passed (Gradle task reported 13.8s); `build/app/outputs/flutter-apk/app-debug.apk` is 100,468,672 bytes.
 - No Android device/emulator was attached (`adb devices -l` empty); installation and on-device runtime behavior were not performed or validated.
-- Remote CI through `e8c36fa` was not verified. `git -c http.version=HTTP/1.1 ls-remote origin refs/heads/main` previously confirmed `origin/main` at `e8c36fa`; no commit/push was attempted for DOCUMENT-013 or DOCUMENT-014.
+- `git -c http.version=HTTP/1.1 ls-remote origin refs/heads/main` previously confirmed `origin/main` at `e8c36fa`; the first push attempt after committing hit a transient connection reset, then retry succeeded and `ls-remote` confirmed `origin/main` at `c7c5e30`. Remote CI through `c7c5e30` was not verified.
 
 ## Known limitations / blockers
 
@@ -72,19 +72,24 @@ Pre-existing uncommitted DOCUMENT-013 changes remain in the working tree and are
 - Before the first current-section measurement resolves, the app bar falls back to the first titled visible section; loading/error states and documents without titled visible sections show `Document`.
 - The indicator inherits DOCUMENT-013's measurement limitations: only titled visible sections are candidates, geometry is measured over the non-virtualized `SingleChildScrollView` with existing `GlobalKey` anchors, and an untitled section near the viewport top is represented by whichever titled section is nearest.
 - No semantic live-region announcement or animation was added; screen readers get the static label `Current section: <title>` on the title text.
-- No Android device/emulator was attached; on-device behavior is unvalidated. Remote CI through `e8c36fa` was not verified.
-- `DOCUMENT-013` and `DOCUMENT-014` changes, including handoffs, remain uncommitted/unpushed pending separate user authorization.
+- No Android device/emulator was attached; on-device behavior is unvalidated. Remote CI through `c7c5e30` was not verified.
+- `DOCUMENT-013` and `DOCUMENT-014` changes, including handoffs, were committed and pushed as `c7c5e30` with explicit user authorization after this handoff.
 
 ## Documentation and state updated
 
 - Added `docs/decisions/ADR-027-current-section-app-bar-indicator.md` and marked `ADR-026` as extended by ADR-027.
 - Updated `README.md`, `docs/ARCHITECTURE.md` (new DOCUMENT-014 section), `docs/DESIGN_SYSTEM.md`, `docs/ROADMAP.md`, `docs/SECURITY.md`, and `docs/TECH_STACK.md` for the app-bar current-section indicator, fallback behavior, semantics, boundaries, and validation results.
 - Updated `agent-system/handoffs/DOCUMENT-012.md` and `DOCUMENT-013.md` with post-handoff status/continuation notes; added this handoff.
-- Updated all `agent-system/state/*` files: recorded `DOCUMENT-012` pushed at `e8c36fa`, `DOCUMENT-013` and `DOCUMENT-014` complete but uncommitted/unpushed, 244 total tests (160 documents-related), APK result, indicator behavior/limitations, and the suggested next task.
+- Updated all `agent-system/state/*` files at handoff time: recorded `DOCUMENT-012` pushed at `e8c36fa`, `DOCUMENT-013` and `DOCUMENT-014` complete but uncommitted/unpushed, 244 total tests (160 documents-related), APK result, indicator behavior/limitations, and the suggested next task. After the authorized commit/push, active state files were updated to record `DOCUMENT-013` and `DOCUMENT-014` pushed at `c7c5e30`.
+
+## Post-handoff commit and push
+
+- After this handoff, the user explicitly instructed "commit and push": `DOCUMENT-013` and `DOCUMENT-014` were committed together as `c7c5e30` (`feat: add current-section contents and app-bar indicators (DOCUMENT-013, DOCUMENT-014; ADR-026, ADR-027)`) and pushed to `origin/main` (`e8c36fa..c7c5e30`).
+- The first push attempt returned a transient connection reset; retrying with `git -c http.version=HTTP/1.1 push origin main` succeeded. `git -c http.version=HTTP/1.1 ls-remote origin refs/heads/main` confirmed `origin/main` at `c7c5e30`. Remote CI through `c7c5e30` was not verified.
 
 ## Remaining work within this task
 
-- None; implementation, tests, documentation, state, and handoff are complete. Commit and push were not authorized and remain pending.
+- None; implementation, tests, documentation, state, and handoff are complete. Commit and push were executed after explicit user authorization as `c7c5e30`.
 
 ## Suggested next task (not authorized)
 

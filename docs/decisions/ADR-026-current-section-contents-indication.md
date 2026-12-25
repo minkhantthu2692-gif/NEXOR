@@ -56,4 +56,4 @@ Measuring existing section render boxes against the existing scroll position giv
 - `flutter build apk --debug --target-platform android-arm64`: passed (Gradle task reported 13.1s), producing `build/app/outputs/flutter-apk/app-debug.apk` (100,467,909 bytes).
 - No Android device/emulator was attached (`adb devices -l` was empty), so installation and on-device runtime behavior were not validated.
 - `git -c http.version=HTTP/1.1 ls-remote origin refs/heads/main` confirmed `origin/main` at `e8c36fa` (`DOCUMENT-012` pushed); remote CI through `e8c36fa` was not verified.
-- `DOCUMENT-013` changes, including this record, remain uncommitted/unpushed pending separate user authorization.
+- `DOCUMENT-013` changes were committed and pushed as part of `c7c5e30` (with `DOCUMENT-014`) to `origin/main` with explicit user authorization; remote CI through `c7c5e30` was not verified.

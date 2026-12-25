@@ -83,7 +83,7 @@
 
 ## Post-handoff push
 
-- After this handoff, the user authorized the commit/push and continuation: `DOCUMENT-012` was committed as `e8c36fa` (`feat: add DOCUMENT-012 occurrence-level search counts and navigation (ADR-025)`) and pushed to `origin/main` (`68810ab..e8c36fa`). Remote CI through `e8c36fa` was not verified. `DOCUMENT-013` and `DOCUMENT-014` were then completed and remain uncommitted/unpushed pending separate user authorization.
+- After this handoff, the user authorized the commit/push and continuation: `DOCUMENT-012` was committed as `e8c36fa` (`feat: add DOCUMENT-012 occurrence-level search counts and navigation (ADR-025)`) and pushed to `origin/main` (`68810ab..e8c36fa`). Remote CI through `e8c36fa` was not verified. `DOCUMENT-013` and `DOCUMENT-014` were then completed, committed together as `c7c5e30`, and pushed to `origin/main` with explicit user authorization.
 
 ## Remaining work within this task
 

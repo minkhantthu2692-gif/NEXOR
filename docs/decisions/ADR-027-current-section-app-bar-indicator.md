@@ -50,4 +50,4 @@ The viewer already computes and maintains the current section for the contents s
 - `flutter build apk --debug --target-platform android-arm64`: passed (Gradle task reported 13.8s), producing `build/app/outputs/flutter-apk/app-debug.apk` (100,468,672 bytes).
 - No Android device/emulator was attached (`adb devices -l` was empty), so installation and on-device runtime behavior were not validated.
 - `git -c http.version=HTTP/1.1 ls-remote origin refs/heads/main` previously confirmed `origin/main` at `e8c36fa` (`DOCUMENT-012` pushed); remote CI through `e8c36fa` was not verified.
-- `DOCUMENT-013` and `DOCUMENT-014` changes remain uncommitted/unpushed pending separate user authorization.
+- `DOCUMENT-013` and `DOCUMENT-014` changes were committed as `c7c5e30` and pushed to `origin/main` with explicit user authorization; `ls-remote` confirmed `origin/main` at `c7c5e30`; remote CI through `c7c5e30` was not verified.

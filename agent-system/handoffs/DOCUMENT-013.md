@@ -1,6 +1,6 @@
 # Handoff — DOCUMENT-013
 
-- Status: completed (uncommitted/unpushed; commit/push requires separate user authorization)
+- Status: completed; committed and pushed as `c7c5e30` (with `DOCUMENT-014`) with explicit user authorization
 - Agent/tool: opencode
 - Date: 2026-12-25
 
@@ -68,7 +68,7 @@
 - Only titled visible sections are candidates; untitled sections are omitted from the contents list, and the current-section highlight is computed only when the contents sheet opens, not live-updated while a sheet is open (the modal barrier blocks reading interaction).
 - Ties prefer the later titled section; unmeasurable sections are skipped and the fallback is the first titled section.
 - No Android device/emulator was attached; on-device runtime behavior is unvalidated. Remote CI through `e8c36fa` was not verified.
-- `DOCUMENT-013` changes, including this handoff, remain uncommitted/unpushed pending separate user authorization.
+- `DOCUMENT-013` changes, including this handoff, were committed and pushed as part of `c7c5e30` (with `DOCUMENT-014`) to `origin/main` with explicit user authorization after this handoff.
 
 ## Documentation and state updated
 
@@ -80,7 +80,7 @@
 
 ## Remaining work within this task
 
-- None; implementation, tests, documentation, state, and handoff are complete. Commit and push were not authorized and remain pending.
+- None; implementation, tests, documentation, state, and handoff are complete at handoff time. Commit and push were later authorized and completed as `c7c5e30`.
 
 ## Suggested next task (not authorized)
 
@@ -89,6 +89,6 @@
 ## Post-handoff continuation
 
 - After this handoff, the user issued a continuation instruction. That was treated as authorization for the suggested `DOCUMENT-014` (current-section app-bar reading indicator).
-- `DOCUMENT-014` was implemented, tested, documented, and handed off in `agent-system/handoffs/DOCUMENT-014.md`. Both `DOCUMENT-013` and `DOCUMENT-014` changes remain uncommitted/unpushed pending separate user authorization.
+- `DOCUMENT-014` was implemented, tested, documented, and handed off in `agent-system/handoffs/DOCUMENT-014.md`. After explicit user authorization, `DOCUMENT-013` and `DOCUMENT-014` were committed together as `c7c5e30` and pushed to `origin/main`.
 
 **Required final state: STOPPED — waiting for user instruction.**

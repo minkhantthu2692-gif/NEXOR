@@ -1,6 +1,6 @@
 # Handoff — DOCUMENT-016
 
-- Status: implementation completed, committed as `ad421f0`, and pushed to `origin/main` with explicit user authorization; documentation follow-up completed in the working tree but uncommitted (no commit/push authorized for this follow-up)
+- Status: implementation completed, committed as `ad421f0`, and pushed to `origin/main`; documentation follow-up completed, committed as `ca815b4`, and pushed to `origin/main` with explicit user authorization
 - Agent/tool: opencode
 - Date: 2026-12-25
 
@@ -86,20 +86,27 @@ Documentation follow-up (included in the documentation follow-up commit):
 - Contents order, fallback numbering, and sheet contents are computed when the sheet opens from the loaded visible sections; an already-open sheet is not live-updated.
 - No page navigation, in-sheet search/filter, editor/replace, import/export, AI, cloud sync, or new dependencies were added.
 - No Android device/emulator was attached; on-device behavior is unvalidated. Remote CI through `ad421f0` was not verified.
-- The `DOCUMENT-016` documentation follow-up was authorized for commit/push after this handoff; see Post-handoff commit and push below.
+- The `DOCUMENT-016` documentation follow-up was committed as `ca815b4` and pushed to `origin/main`; see Post-handoff commit and push below.
 
 ## Documentation and state updated
 
 - Added `docs/decisions/ADR-029-untitled-section-contents-entries.md`; marked ADR-022, ADR-026, ADR-027, and ADR-028 as extended/qualified by ADR-029 where relevant.
 - Updated `README.md`, `docs/ARCHITECTURE.md` (overview references plus a new DOCUMENT-016 section), `docs/DESIGN_SYSTEM.md`, `docs/ROADMAP.md`, `docs/SECURITY.md`, and `docs/TECH_STACK.md` for untitled-section contents entries, fallback labels, accessibility, boundaries, and validation results.
-- Corrected `agent-system/state/CURRENT_TASK.md` to record `ad421f0` (replacing the erroneous `9e2c089-plus-DOCUMENT-016` reference) and the uncommitted docs follow-up; updated `ACTIVE_TASKS.md`, `CURRENT_PHASE.md`, `PROJECT_STATE.md` (contents behavior, maturity, commit/push history, validation, handoff link), `BLOCKERS.md` (removed stale titled-only contents statements, updated APK/commit status), and `NEXT_ACTIONS.md` to reflect `DOCUMENT-016` completion and this follow-up.
+- Corrected `agent-system/state/CURRENT_TASK.md` to record `ad421f0` (replacing the erroneous `9e2c089-plus-DOCUMENT-016` reference) and the uncommitted docs follow-up; updated `ACTIVE_TASKS.md`, `CURRENT_PHASE.md`, `PROJECT_STATE.md` (contents behavior, maturity, commit/push history, validation, handoff link), `BLOCKERS.md` (removed stale titled-only contents statements, updated APK/commit status), and `NEXT_ACTIONS.md` to reflect `DOCUMENT-016` completion and this follow-up. After the authorized docs commit/push, state, ADR-029, and quick-start-prompt head references were updated to record `ca815b4`.
+
+## Post-handoff commit and push
+
+- After this handoff, the user explicitly instructed "commit, push and continue".
+- The `DOCUMENT-016` documentation follow-up (ADR-029, this handoff, docs/state updates, and the refreshed `quick-start-prompt.md`) was committed as `ca815b4` (`docs: complete DOCUMENT-016 docs follow-up and refresh quick-start prompt`) and pushed to `origin/main` (`ad421f0..ca815b4`).
+- `git -c http.version=HTTP/1.1 ls-remote origin refs/heads/main` confirmed `origin/main` at `ca815b40eebd8a673191e977ca8bbc7bd4bd94a7`. Remote CI through `ca815b4` was not verified.
+- No `DOCUMENT-017` task spec exists and no next implementation task was named; under the repository workflow, "continue" cannot authorize an unspecified feature. Awaiting explicit user instruction for the next task.
 
 ## Remaining work within this task
 
-- None for implementation, tests, ADR-029, docs, state, or handoff. The user subsequently authorized commit and push for the documentation follow-up (see Post-handoff commit and push below).
+- None for implementation, tests, ADR-029, docs, state, or handoff. The documentation follow-up was committed as `ca815b4` and pushed to `origin/main`.
 
 ## Suggested next task (not authorized)
 
-- No next task is defined or authorized. No `DOCUMENT-017` task spec exists, and agents must not infer authorization from the roadmap. Await explicit user instruction; if the user wants to continue, they should first decide whether to commit/push this documentation follow-up and then name or define the next task (remaining roadmap areas include page navigation, deep links/router, zoom/layout controls, annotations, content editing, and import/export, but none is authorized here).
+- No next task is defined or authorized. No `DOCUMENT-017` task spec exists, and agents must not infer authorization from the roadmap or from an ambiguous "continue". Await explicit user instruction naming or defining the next task (remaining roadmap areas include page navigation, deep links/router, zoom/layout controls, annotations, content editing, and import/export, but none is authorized here).
 
 **Required final state: STOPPED — waiting for user instruction.**

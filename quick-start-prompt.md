@@ -4,7 +4,7 @@
 ```powershell
 git clone https://github.com/minkhantthu2692-gif/NEXOR.git
 cd NEXOR
-git checkout main          # → origin/main is at 4845771 (DOCUMENT‑015 docs status) + DOCUMENT‑016 push
+git checkout main          # → origin/main is at ca815b4 (DOCUMENT‑016 docs follow-up push)
 ```
 2️⃣ Install deps & run quality gates
 ```powershell
@@ -26,7 +26,7 @@ cat agent-system\state\BLOCKERS.md
 cat agent-system\state\NEXT_ACTIONS.md
 ```
 You should see:
-- PROJECT_STATE.md – 248 tests, 164 docs‑related, head at ad421f0 (DOCUMENT‑016 committed & pushed).
+- PROJECT_STATE.md – 248 tests, 164 docs‑related, head at ca815b4 (DOCUMENT‑016 docs follow-up committed & pushed; implementation at ad421f0).
 - CURRENT_TASK.md – last completed task = DOCUMENT‑016; no task in progress.
 - NEXT_ACTIONS.md – “No tasks are currently authorized.”
 
@@ -49,7 +49,7 @@ git status --short
 flutter test -r compact
 ```
 6️⃣ Bottom line
-1. Clone / pull to main at 4845771 + DOCUMENT‑016 push (ad421f0).
+1. Clone / pull to main at ca815b4 (DOCUMENT‑016 docs follow-up push; implementation at ad421f0).
 2. Run flutter pub get → dart format → flutter analyze → flutter test.
 3. Read the eight state files (see list above).
 4. Either stop (per the one‑task‑at‑a‑time rule) or authorise a new task and continue.

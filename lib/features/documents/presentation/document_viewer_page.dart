@@ -67,7 +67,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
   final FocusNode _searchFocusNode = FocusNode();
   bool _isSearchOpen = false;
   String _searchQuery = '';
-  List<String> _searchMatches = const <String>[];
+  List<_SearchOccurrence> _searchOccurrences = const <_SearchOccurrence>[];
   int _currentMatchIndex = -1;
 
   @override
@@ -89,7 +89,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       _searchFocusNode.unfocus();
       _isSearchOpen = false;
       _searchQuery = '';
-      _searchMatches = const <String>[];
+      _searchOccurrences = const <_SearchOccurrence>[];
       _currentMatchIndex = -1;
       _document = null;
       _sectionKeys.clear();
@@ -147,7 +147,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     setState(() {
       _isSearchOpen = false;
       _searchQuery = '';
-      _searchMatches = const <String>[];
+      _searchOccurrences = const <_SearchOccurrence>[];
       _currentMatchIndex = -1;
       _paragraphKeys.clear();
       _error = null;
@@ -303,7 +303,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     setState(() {
       _isSearchOpen = false;
       _searchQuery = '';
-      _searchMatches = const <String>[];
+      _searchOccurrences = const <_SearchOccurrence>[];
       _currentMatchIndex = -1;
     });
   }
@@ -313,7 +313,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     _searchFocusNode.requestFocus();
     setState(() {
       _searchQuery = '';
-      _searchMatches = const <String>[];
+      _searchOccurrences = const <_SearchOccurrence>[];
       _currentMatchIndex = -1;
     });
   }
@@ -324,32 +324,32 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     if (document == null || query.isEmpty) {
       setState(() {
         _searchQuery = '';
-        _searchMatches = const <String>[];
+        _searchOccurrences = const <_SearchOccurrence>[];
         _currentMatchIndex = -1;
       });
       return;
     }
 
-    final matches = _matchingParagraphIds(document, query);
+    final occurrences = _findSearchOccurrences(document, query);
     setState(() {
       _searchQuery = query;
-      _searchMatches = matches;
-      _currentMatchIndex = matches.isEmpty ? -1 : 0;
+      _searchOccurrences = occurrences;
+      _currentMatchIndex = occurrences.isEmpty ? -1 : 0;
     });
-    if (matches.isNotEmpty) {
-      _scrollToSearchMatch(matches.first);
+    if (occurrences.isNotEmpty) {
+      _scrollToSearchMatch(occurrences.first.paragraphId);
     }
   }
 
   void _moveSearchMatch(int delta) {
-    final count = _searchMatches.length;
+    final count = _searchOccurrences.length;
     if (count == 0) {
       return;
     }
     final current = _currentMatchIndex < 0 ? 0 : _currentMatchIndex;
     final next = (current + delta + count) % count;
     setState(() => _currentMatchIndex = next);
-    _scrollToSearchMatch(_searchMatches[next]);
+    _scrollToSearchMatch(_searchOccurrences[next].paragraphId);
   }
 
   void _scrollToSearchMatch(String paragraphId) {
@@ -372,30 +372,22 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     });
   }
 
-  List<String> _matchingParagraphIds(Document document, String query) {
-    final needle = query.toLowerCase();
-    return <String>[
-      for (final paragraph in _visibleParagraphs(document.sections))
-        if (_paragraphText(paragraph).toLowerCase().contains(needle))
-          paragraph.id,
-    ];
-  }
-
-  String? get _currentMatchParagraphId {
-    if (_currentMatchIndex < 0 || _currentMatchIndex >= _searchMatches.length) {
+  _SearchOccurrence? get _currentSearchOccurrence {
+    if (_currentMatchIndex < 0 ||
+        _currentMatchIndex >= _searchOccurrences.length) {
       return null;
     }
-    return _searchMatches[_currentMatchIndex];
+    return _searchOccurrences[_currentMatchIndex];
   }
 
   String get _searchStatusText {
     if (_searchQuery.isEmpty) {
       return 'Type to search this document';
     }
-    if (_searchMatches.isEmpty) {
+    if (_searchOccurrences.isEmpty) {
       return 'No matches';
     }
-    final total = _searchMatches.length;
+    final total = _searchOccurrences.length;
     final current = _currentMatchIndex + 1;
     return '$current of $total ${total == 1 ? 'match' : 'matches'}';
   }
@@ -484,10 +476,10 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
                     focusNode: _searchFocusNode,
                     statusText: _searchStatusText,
                     showClear: _searchController.text.isNotEmpty,
-                    hasMatches: _searchMatches.isNotEmpty,
+                    hasMatches: _searchOccurrences.isNotEmpty,
                     onChanged: _onSearchChanged,
                     onSubmitted: (_) {
-                      if (_searchMatches.isNotEmpty) {
+                      if (_searchOccurrences.isNotEmpty) {
                         _moveSearchMatch(1);
                       }
                     },
@@ -501,7 +493,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
                     sectionKeys: _sectionKeys,
                     paragraphKeys: _paragraphKeys,
                     searchQuery: _searchQuery,
-                    currentMatchParagraphId: _currentMatchParagraphId,
+                    currentSearchOccurrence: _currentSearchOccurrence,
                   ),
                 ),
               ],
@@ -614,14 +606,14 @@ class _ViewerContent extends StatelessWidget {
     required this.sectionKeys,
     required this.paragraphKeys,
     required this.searchQuery,
-    required this.currentMatchParagraphId,
+    required this.currentSearchOccurrence,
   });
 
   final Document document;
   final Map<String, GlobalKey> sectionKeys;
   final Map<String, GlobalKey> paragraphKeys;
   final String searchQuery;
-  final String? currentMatchParagraphId;
+  final _SearchOccurrence? currentSearchOccurrence;
 
   @override
   Widget build(BuildContext context) {
@@ -698,7 +690,7 @@ class _ViewerContent extends StatelessWidget {
                     section: sections[index],
                     paragraphKeys: paragraphKeys,
                     searchQuery: searchQuery,
-                    currentMatchParagraphId: currentMatchParagraphId,
+                    currentSearchOccurrence: currentSearchOccurrence,
                   ),
                 ],
             ],
@@ -715,13 +707,13 @@ class _SectionView extends StatelessWidget {
     required this.section,
     required this.paragraphKeys,
     required this.searchQuery,
-    required this.currentMatchParagraphId,
+    required this.currentSearchOccurrence,
   });
 
   final DocumentSection section;
   final Map<String, GlobalKey> paragraphKeys;
   final String searchQuery;
-  final String? currentMatchParagraphId;
+  final _SearchOccurrence? currentSearchOccurrence;
 
   @override
   Widget build(BuildContext context) {
@@ -751,8 +743,10 @@ class _SectionView extends StatelessWidget {
             key: paragraphKeys[paragraphs[index].id],
             paragraph: paragraphs[index],
             searchQuery: searchQuery,
-            isCurrentSearchMatch:
-                paragraphs[index].id == currentMatchParagraphId,
+            currentMatchRangeIndex:
+                currentSearchOccurrence?.paragraphId == paragraphs[index].id
+                    ? currentSearchOccurrence?.rangeIndex
+                    : null,
           ),
         ],
       ],
@@ -765,12 +759,12 @@ class _ParagraphView extends StatelessWidget {
     super.key,
     required this.paragraph,
     required this.searchQuery,
-    required this.isCurrentSearchMatch,
+    required this.currentMatchRangeIndex,
   });
 
   final ParagraphBlock paragraph;
   final String searchQuery;
-  final bool isCurrentSearchMatch;
+  final int? currentMatchRangeIndex;
 
   @override
   Widget build(BuildContext context) {
@@ -792,7 +786,9 @@ class _ParagraphView extends StatelessWidget {
 
     final spans = <InlineSpan>[];
     var cursor = 0;
-    for (final match in matches) {
+    for (var index = 0; index < matches.length; index++) {
+      final match = matches[index];
+      final isCurrent = index == currentMatchRangeIndex;
       if (match.start > cursor) {
         spans.add(TextSpan(text: text.substring(cursor, match.start)));
       }
@@ -800,13 +796,13 @@ class _ParagraphView extends StatelessWidget {
         TextSpan(
           text: text.substring(match.start, match.end),
           style: TextStyle(
-            backgroundColor: isCurrentSearchMatch
+            backgroundColor: isCurrent
                 ? colorScheme.primaryContainer
                 : colorScheme.secondaryContainer,
-            color: isCurrentSearchMatch
+            color: isCurrent
                 ? colorScheme.onPrimaryContainer
                 : colorScheme.onSecondaryContainer,
-            fontWeight: isCurrentSearchMatch ? FontWeight.w600 : null,
+            fontWeight: isCurrent ? FontWeight.w600 : null,
           ),
         ),
       );
@@ -1074,6 +1070,32 @@ List<_SearchMatchRange> _findSearchMatchRanges(String text, String query) {
     start = matchEnd;
   }
   return ranges;
+}
+
+List<_SearchOccurrence> _findSearchOccurrences(
+  Document document,
+  String query,
+) {
+  final occurrences = <_SearchOccurrence>[];
+  for (final paragraph in _visibleParagraphs(document.sections)) {
+    final ranges = _findSearchMatchRanges(_paragraphText(paragraph), query);
+    for (var index = 0; index < ranges.length; index++) {
+      occurrences.add(
+        _SearchOccurrence(paragraphId: paragraph.id, rangeIndex: index),
+      );
+    }
+  }
+  return occurrences;
+}
+
+class _SearchOccurrence {
+  const _SearchOccurrence({
+    required this.paragraphId,
+    required this.rangeIndex,
+  });
+
+  final String paragraphId;
+  final int rangeIndex;
 }
 
 class _SearchMatchRange {

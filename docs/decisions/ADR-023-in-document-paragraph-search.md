@@ -1,6 +1,6 @@
 # ADR-023: Minimal case-insensitive in-document paragraph search
 
-- Status: Accepted (extended by ADR-024 for DOCUMENT-011 match highlighting)
+- Status: Accepted (extended by ADR-024 for DOCUMENT-011 match highlighting and ADR-025 for DOCUMENT-012 occurrence-level counting/navigation)
 - Date: 2026-12-25
 - Related task: DOCUMENT-010
 
@@ -30,7 +30,7 @@ DOCUMENT-006 delivers a read-only paragraph viewer, DOCUMENT-009 adds titled-sec
   - scroll via `Scrollable.ensureVisible` after the frame with `NexorMotion.fast`, `NexorMotion.standard`, and `alignment: 0`; ignore missing/unmounted keys;
   - clearing the query resets matches and disables navigation without scrolling or closing the panel; closing/reset/retry clears the query and hides the panel.
 - Preserve loading/error/Retry, empty-content rendering, read-only paragraph content, rename, confirmed deletion, and titled-section contents behavior. Keep the search read-only with no repository writes; no domain, codec, repository, controller, platform, or dependency changes.
-- Non-goals: editing/replace, regex/fuzzy search, diacritic/case-folding normalization, occurrence-level counts, section-title/metadata search, cross-document search, AI, cloud sync, import/export, new dependencies, or platform/Kotlin changes. Match highlighting was originally out of scope for DOCUMENT-010 and was later added by DOCUMENT-011 (ADR-024) without changing this search model.
+- Non-goals for DOCUMENT-010: editing/replace, regex/fuzzy search, diacritic/case-folding normalization, section-title/metadata search, cross-document search, AI, cloud sync, import/export, new dependencies, or platform/Kotlin changes. Match highlighting was originally out of scope and was later added by DOCUMENT-011 (ADR-024); occurrence-level counts/navigation were also originally out of scope and were later added by DOCUMENT-012 (ADR-025) without changing the matching predicate.
 
 ## Rationale
 
@@ -39,7 +39,7 @@ A paragraph-level substring search is small, deterministic, and independent of r
 ## Consequences
 
 - Search is local-only and ephemeral; queries, matches, and current index are never persisted, logged, or sent anywhere.
-- A paragraph containing the query multiple times counts as one match; only the paragraph is brought into view. DOCUMENT-011 (ADR-024) later adds matched-text highlighting and current-match emphasis without changing paragraph-level counts or navigation.
+- At DOCUMENT-010 completion, a paragraph containing the query multiple times counted as one match and only the paragraph was brought into view; DOCUMENT-011 (ADR-024) later added matched-text highlighting and current-match emphasis without changing those counts or navigation. DOCUMENT-012 (ADR-025) later made each highlighted occurrence its own count and previous/next stop while keeping the same matching predicate and paragraph scroll anchors.
 - Metadata, document title, section headings, and empty paragraphs are not searched. Matching is plain lowercase substring comparison.
 - Search lives in a presentation-only fixed panel above the existing non-virtualized `SingleChildScrollView`; all visible paragraphs remain built. A future virtualized reader would need controller-based anchors.
 - An already-open read-only search panel remains mounted if a rename/delete starts; the app-bar search action itself is hidden while a mutation is pending. Clearing search leaves the panel open and scroll position unchanged; closing it resets search state.
@@ -52,4 +52,4 @@ A paragraph-level substring search is small, deterministic, and independent of r
 - `flutter build apk --debug --target-platform android-arm64`: passed in 21.9s, producing `build/app/outputs/flutter-apk/app-debug.apk` (100,459,524 bytes).
 - No Android device/emulator was attached, so installation and on-device runtime behavior were not validated; remote CI was not verified from this environment.
 - Before this task began, `DOCUMENT-009` was committed as `9bb7a6e` and pushed to `origin/main` (`e52a4ee..9bb7a6e`). After handoff, the user authorized "continue, commit and push": `DOCUMENT-010` was committed as `dd67a5b` (`feat: add in-document paragraph search (DOCUMENT-010)`) and pushed to `origin/main` (`9bb7a6e..dd67a5b`). Remote CI through `dd67a5b` was not verified.
-- DOCUMENT-011 (ADR-024) later adds presentation-only matched-text highlighting and current-match emphasis while keeping this paragraph-level search count and navigation model.
+- DOCUMENT-011 (ADR-024) later added presentation-only matched-text highlighting and current-match emphasis; DOCUMENT-012 (ADR-025) later extended counts and previous/next navigation to each highlighted occurrence, still with no editing or persistence changes.

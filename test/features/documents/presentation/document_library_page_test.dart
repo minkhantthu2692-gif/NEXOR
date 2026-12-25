@@ -1086,7 +1086,7 @@ void main() {
   });
 
   testWidgets(
-      'highlights matched text and moves current-match emphasis with navigation',
+      'highlights every occurrence and emphasizes the current occurrence',
       (tester) async {
     final document = _document(
       'doc-highlight',
@@ -1127,7 +1127,7 @@ void main() {
 
     await _openSearch(tester);
     await _enterSearch(tester, 'NeEdLe');
-    expect(find.text('1 of 2 matches'), findsOneWidget);
+    expect(find.text('1 of 3 matches'), findsOneWidget);
 
     final colorScheme = Theme.of(
       tester.element(find.byKey(DocumentViewerPage.contentKey)),
@@ -1137,49 +1137,55 @@ void main() {
       multiSpans.map((span) => span.text),
       <String>['Needle', 'NEEDLE'],
     );
-    for (final span in multiSpans) {
-      _expectCurrentSearchHighlight(span, colorScheme);
-    }
+    _expectCurrentSearchHighlight(multiSpans[0], colorScheme);
+    _expectOtherSearchHighlight(multiSpans[1], colorScheme);
     var otherSpans = _searchHighlightSpans(tester, 'p-other');
     expect(otherSpans.map((span) => span.text), <String>['needle']);
-    for (final span in otherSpans) {
-      _expectOtherSearchHighlight(span, colorScheme);
-    }
+    _expectOtherSearchHighlight(otherSpans.single, colorScheme);
     expect(find.text('Needle at start, then NEEDLE again.'), findsOneWidget);
     expect(find.text('Another needle here.'), findsOneWidget);
 
     await _tapSearchNext(tester);
-    expect(find.text('2 of 2 matches'), findsOneWidget);
+    expect(find.text('2 of 3 matches'), findsOneWidget);
     multiSpans = _searchHighlightSpans(tester, 'p-multi');
-    for (final span in multiSpans) {
-      _expectOtherSearchHighlight(span, colorScheme);
-    }
+    _expectOtherSearchHighlight(multiSpans[0], colorScheme);
+    _expectCurrentSearchHighlight(multiSpans[1], colorScheme);
     otherSpans = _searchHighlightSpans(tester, 'p-other');
-    for (final span in otherSpans) {
-      _expectCurrentSearchHighlight(span, colorScheme);
-    }
+    _expectOtherSearchHighlight(otherSpans.single, colorScheme);
 
     await _tapSearchNext(tester);
-    expect(find.text('1 of 2 matches'), findsOneWidget);
+    expect(find.text('3 of 3 matches'), findsOneWidget);
     multiSpans = _searchHighlightSpans(tester, 'p-multi');
     for (final span in multiSpans) {
-      _expectCurrentSearchHighlight(span, colorScheme);
-    }
-    otherSpans = _searchHighlightSpans(tester, 'p-other');
-    for (final span in otherSpans) {
       _expectOtherSearchHighlight(span, colorScheme);
     }
+    otherSpans = _searchHighlightSpans(tester, 'p-other');
+    _expectCurrentSearchHighlight(otherSpans.single, colorScheme);
+
+    await _tapSearchNext(tester);
+    expect(find.text('1 of 3 matches'), findsOneWidget);
+    multiSpans = _searchHighlightSpans(tester, 'p-multi');
+    _expectCurrentSearchHighlight(multiSpans[0], colorScheme);
+    _expectOtherSearchHighlight(multiSpans[1], colorScheme);
+    otherSpans = _searchHighlightSpans(tester, 'p-other');
+    _expectOtherSearchHighlight(otherSpans.single, colorScheme);
 
     await _tapSearchPrevious(tester);
-    expect(find.text('2 of 2 matches'), findsOneWidget);
+    expect(find.text('3 of 3 matches'), findsOneWidget);
     multiSpans = _searchHighlightSpans(tester, 'p-multi');
     for (final span in multiSpans) {
       _expectOtherSearchHighlight(span, colorScheme);
     }
     otherSpans = _searchHighlightSpans(tester, 'p-other');
-    for (final span in otherSpans) {
-      _expectCurrentSearchHighlight(span, colorScheme);
-    }
+    _expectCurrentSearchHighlight(otherSpans.single, colorScheme);
+
+    await _tapSearchPrevious(tester);
+    expect(find.text('2 of 3 matches'), findsOneWidget);
+    multiSpans = _searchHighlightSpans(tester, 'p-multi');
+    _expectOtherSearchHighlight(multiSpans[0], colorScheme);
+    _expectCurrentSearchHighlight(multiSpans[1], colorScheme);
+    otherSpans = _searchHighlightSpans(tester, 'p-other');
+    _expectOtherSearchHighlight(otherSpans.single, colorScheme);
 
     await _tapSearchClear(tester);
     expect(find.text('Type to search this document'), findsOneWidget);
@@ -1194,12 +1200,133 @@ void main() {
     expect(_searchHighlightSpans(tester, 'p-other'), isEmpty);
 
     await _enterSearch(tester, 'needle');
+    expect(find.text('1 of 3 matches'), findsOneWidget);
     expect(_searchHighlightSpans(tester, 'p-multi'), isNotEmpty);
     expect(_searchHighlightSpans(tester, 'p-other'), isNotEmpty);
     await _closeSearch(tester);
     expect(find.byKey(DocumentViewerPage.searchFieldKey), findsNothing);
     expect(_searchHighlightSpans(tester, 'p-multi'), isEmpty);
     expect(_searchHighlightSpans(tester, 'p-other'), isEmpty);
+    expect(repository.updateCalls, isEmpty);
+    expect(repository.deleteCalls, isEmpty);
+  });
+
+  testWidgets(
+      'counts occurrences and moves through them with wrap-around scrolling',
+      (tester) async {
+    final document = _document(
+      'doc-occurrences',
+      title: 'Occurrence Notes',
+      sections: <DocumentSection>[
+        DocumentSection(
+          id: 'sec-occurrences',
+          blocks: <DocumentBlock>[
+            ParagraphBlock(
+              id: 'p-repeat',
+              runs: <TextRun>[
+                TextRun(text: 'First needle and second NEEDLE.'),
+              ],
+            ),
+            ParagraphBlock(
+              id: 'p-next',
+              runs: <TextRun>[TextRun(text: 'Third needle nearby.')],
+            ),
+          ],
+        ),
+        _longSection('sec-middle', 'Middle'),
+        DocumentSection(
+          id: 'sec-last',
+          blocks: <DocumentBlock>[
+            ParagraphBlock(
+              id: 'p-final',
+              runs: <TextRun>[TextRun(text: 'Final needle at end.')],
+            ),
+          ],
+        ),
+      ],
+    );
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[document],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-occurrences');
+    await _settle(tester);
+
+    await _openSearch(tester);
+    await _enterSearch(tester, 'NeEdLe');
+    expect(find.text('1 of 4 matches'), findsOneWidget);
+
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byKey(DocumentViewerPage.contentKey),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    final firstScroll = scrollable.position.pixels;
+
+    await _tapSearchNext(tester);
+    expect(find.text('2 of 4 matches'), findsOneWidget);
+    expect(scrollable.position.pixels, closeTo(firstScroll, 0.5));
+
+    await _tapSearchNext(tester);
+    expect(find.text('3 of 4 matches'), findsOneWidget);
+    final nextParagraph = find.byKey(
+      const ValueKey<String>('document-viewer-paragraph-p-next'),
+    );
+    expect(tester.getTopLeft(nextParagraph).dy, greaterThanOrEqualTo(0));
+    expect(tester.getBottomLeft(nextParagraph).dy, lessThanOrEqualTo(1200));
+    final thirdScroll = scrollable.position.pixels;
+    expect(thirdScroll, greaterThan(firstScroll));
+
+    await _tapSearchNext(tester);
+    expect(find.text('4 of 4 matches'), findsOneWidget);
+    final finalParagraph = find.byKey(
+      const ValueKey<String>('document-viewer-paragraph-p-final'),
+    );
+    expect(tester.getTopLeft(finalParagraph).dy, greaterThanOrEqualTo(0));
+    expect(tester.getBottomLeft(finalParagraph).dy, lessThanOrEqualTo(1200));
+    final fourthScroll = scrollable.position.pixels;
+    expect(fourthScroll, greaterThan(thirdScroll));
+
+    await _tapSearchNext(tester);
+    expect(find.text('1 of 4 matches'), findsOneWidget);
+    expect(scrollable.position.pixels, closeTo(firstScroll, 0.5));
+
+    await _tapSearchPrevious(tester);
+    expect(find.text('4 of 4 matches'), findsOneWidget);
+    expect(scrollable.position.pixels, closeTo(fourthScroll, 0.5));
+
+    await _tapSearchPrevious(tester);
+    expect(find.text('3 of 4 matches'), findsOneWidget);
+    expect(scrollable.position.pixels, closeTo(thirdScroll, 0.5));
+
+    final lastScroll = scrollable.position.pixels;
+    await _tapSearchClear(tester);
+    expect(find.text('Type to search this document'), findsOneWidget);
+    expect(scrollable.position.pixels, closeTo(lastScroll, 0.5));
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byKey(DocumentViewerPage.searchPreviousButtonKey),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byKey(DocumentViewerPage.searchNextButtonKey),
+          )
+          .onPressed,
+      isNull,
+    );
+    await _closeSearch(tester);
+    expect(find.byKey(DocumentViewerPage.searchFieldKey), findsNothing);
     expect(repository.updateCalls, isEmpty);
     expect(repository.deleteCalls, isEmpty);
   });

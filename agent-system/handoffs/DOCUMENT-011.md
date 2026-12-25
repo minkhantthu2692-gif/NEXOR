@@ -1,6 +1,6 @@
 # Handoff — DOCUMENT-011
 
-- Status: completed (uncommitted/unpushed; commit/push requires separate user authorization)
+- Status: completed; committed as `68810ab` and pushed to `origin/main` (`dd67a5b..68810ab`) with explicit user authorization
 - Agent/tool: opencode
 - Date: 2026-12-25
 
@@ -65,14 +65,14 @@
 - Highlight range construction uses lowercase index mapping; the DOCUMENT-010 matching predicate/count is kept unchanged. Current-match emphasis uses theme colors plus bold weight, with no motion or animation added.
 - The search panel remains fixed above the non-virtualized `SingleChildScrollView`; an already-open read-only panel remains mounted if rename/delete starts.
 - No Android device/emulator was attached; on-device runtime behavior is unvalidated. Remote CI through `dd67a5b` was not verified.
-- `DOCUMENT-011` changes remain uncommitted/unpushed pending separate user authorization.
+- `DOCUMENT-011` was committed as `68810ab` and pushed to `origin/main` (`dd67a5b..68810ab`); remote CI through `68810ab` was not verified.
 
 ## Documentation and state updated
 
 - Added `docs/decisions/ADR-024-in-document-match-highlighting.md`.
 - Extended `docs/decisions/ADR-023-in-document-paragraph-search.md` and recorded `DOCUMENT-010` push at `dd67a5b`.
 - Updated `README.md`, `docs/ARCHITECTURE.md` (new DOCUMENT-011 section), `docs/DESIGN_SYSTEM.md`, `docs/ROADMAP.md`, `docs/SECURITY.md`, and `docs/TECH_STACK.md` for match highlighting behavior, theme roles, accessibility, boundaries, status, and test/build results.
-- Updated `agent-system/handoffs/DOCUMENT-010.md` and all `agent-system/state/*` files: recorded `DOCUMENT-010` push at `dd67a5b`, `DOCUMENT-011` complete but uncommitted/unpushed, 241 total tests (157 documents-related), APK result, highlighting behavior/limitations, and suggested `DOCUMENT-012`.
+- Updated `agent-system/handoffs/DOCUMENT-010.md` and all `agent-system/state/*` files: recorded `DOCUMENT-010` push at `dd67a5b` and `DOCUMENT-011` completion (later pushed at `68810ab`), 241 total tests (157 documents-related), APK result, highlighting behavior/limitations, and suggested `DOCUMENT-012`.
 
 ## Remaining work within this task
 
@@ -80,6 +80,6 @@
 
 ## Suggested next task (not authorized)
 
-- `DOCUMENT-012` — Add minimal occurrence-level match counting and previous/next navigation to in-document paragraph search: count each highlighted occurrence across paragraphs, move through occurrences with wrap-around, emphasize the current occurrence and scroll to its paragraph, and preserve original casing, paragraph anchoring, empty/no-match/clear/close states, contents, rename, delete, loading, and pending-mutation behavior; add widget tests for occurrence counts/navigation and no-match/empty documents. No editing, replace, regex/fuzzy/search metadata or section titles, cross-document search, AI, cloud sync, import/export, or new dependencies.
+- `DOCUMENT-013` (not authorized) — Add current-section indication to the in-viewer titled-section table of contents: track the section nearest the top of the reading viewport while scrolling and after contents jumps, highlight its row in the contents bottom sheet with Material 3 selected styling and semantics, and preserve titles-only listing, search, rename, delete, loading, and pending-mutation behavior; add widget tests. No page navigation, in-sheet search, editing, import/export, AI, cloud sync, or new dependencies.
 
 **Required final state: STOPPED — waiting for user instruction.**

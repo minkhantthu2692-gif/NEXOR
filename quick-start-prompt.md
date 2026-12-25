@@ -1,11 +1,63 @@
 # NEXOR – Quick-Start Prompt (re-install / fresh agent)
 
+## 0️⃣ Copy-paste prompt for a new AI agent
+
+Copy the whole block below into a new agent session. It is safe to use as-is.
+
+````text
+Continue the NEXOR repository from its current state.
+
+Repository: https://github.com/minkhantthu2692-gif/NEXOR.git (branch main)
+Latest commit on origin/main: 069a592 (docs: record DOCUMENT-018 handoff and state)
+Feature commit: 560cbf7 (feat: add viewer zoom and layout controls (DOCUMENT-018; ADR-032))
+
+Before doing anything:
+1. Read AGENTS.md, then agent-system/BOOTSTRAP.md, agent-system/WORKFLOW.md, and agent-system/TASK_PROTOCOL.md.
+2. Read all files in agent-system/state/ (PROJECT_STATE.md, CURRENT_TASK.md, CURRENT_PHASE.md, ACTIVE_TASKS.md, BLOCKERS.md, NEXT_ACTIONS.md).
+3. Read agent-system/handoffs/DOCUMENT-018.md and docs/decisions/ADR-032-viewer-zoom-and-layout-controls.md.
+4. Run git status --short --branch and git log --oneline -5 to confirm the code matches the state.
+
+Hard rules:
+- No task is currently authorized. Do not start any task on your own.
+- Implement ONE task only, and only after the user gives its task ID and a short description.
+- If the user has not given a task yet, ask for exactly one task ID and description, then stop.
+- Do not commit or push unless the user explicitly authorizes it for the current task.
+- Do not add dependencies without recorded approval in docs/TECH_STACK.md.
+- Use Material 3 only. Keep data local. No secrets in code, logs, tests, or git.
+- Do not claim a check passed unless you ran it and saw the result.
+
+Current state:
+- DOCUMENT-018 (viewer zoom/layout controls; ADR-032) is complete, committed, and pushed.
+- 263 tests pass. flutter analyze reports no issues. dart format reports no changes.
+- Last debug arm64 APK build passed (100,687,716 bytes). No on-device runtime validation yet.
+- No task is in progress. No task is authorized.
+
+When the user gives a task, do this:
+1. Restate the task ID, scope, and acceptance criteria in a short plan. Ask one focused question if the scope is unclear.
+2. Mark the task in progress in agent-system/state/CURRENT_TASK.md.
+3. Implement only that task with Clean Architecture and the existing code style.
+4. Add unit/widget tests in test/ that match the existing test style (see test/features/documents/presentation/document_library_page_test.dart and test/app/app_routing_test.dart).
+5. Update the relevant docs (docs/ARCHITECTURE.md, docs/ROADMAP.md, docs/SECURITY.md, docs/TECH_STACK.md, README.md). Add a new ADR if an architectural decision changes.
+6. Run the quality gates and report the real results:
+   dart format --output=none --set-exit-if-changed .
+   flutter analyze
+   flutter test -r compact
+   flutter build apk --debug --target-platform android-arm64 (when UI or platform code changes)
+7. Update agent-system/state/*, write agent-system/handoffs/<TASK-ID>.md, and refresh quick-start-prompt.md.
+8. Commit and push only if the user explicitly authorized it for this task:
+   git -c http.version=HTTP/1.1 push origin main
+   Then verify with: git ls-remote origin refs/heads/main
+9. Report: task ID, scope, files changed, summary, validation commands and results, docs updated, known limits, remaining work, and the next suggested task. Then STOP and wait for the user.
+
+Suggested next tasks (not authorized): DOCUMENT-019 (annotations in the viewer), EDITOR-001 (first content editor prototype), STORAGE-004 (document database adapter or SAF import/export).
+````
+
 ## 1️⃣ Get the repo
 
 ```powershell
 git clone https://github.com/minkhantthu2692-gif/NEXOR.git
 cd NEXOR
-git checkout main          # start from feature commit 560cbf7 (DOCUMENT-018 pushed)
+git checkout main          # start from commit 069a592 (DOCUMENT-018 state docs pushed)
 ```
 
 ## 2️⃣ Install deps & run quality gates
@@ -74,7 +126,7 @@ flutter test -r compact
 
 ## 6️⃣ Bottom line
 
-1. Clone / pull to `main` (latest feature commit `560cbf7`).
+1. Clone / pull to `main` (latest commit `069a592`; feature commit `560cbf7`).
 2. Run `flutter pub get` → `dart format` → `flutter analyze` → `flutter test`.
-3. Read the eight state files (see list above).
+3. Read the nine state files (see list above).
 4. Either stop (one-task-at-a-time rule) or get an explicit task authorization and continue.

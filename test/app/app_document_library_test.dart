@@ -1,0 +1,199 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:universal_document_studio/app/app.dart';
+import 'package:universal_document_studio/core/storage/storage.dart';
+import 'package:universal_document_studio/core/storage/testing/in_memory_file_store.dart';
+import 'package:universal_document_studio/core/storage/testing/in_memory_key_value_store.dart';
+import 'package:universal_document_studio/features/documents/data/file_store_document_repository.dart';
+import 'package:universal_document_studio/features/documents/domain/document.dart';
+import 'package:universal_document_studio/features/documents/domain/document_block.dart';
+import 'package:universal_document_studio/features/documents/domain/document_metadata.dart';
+import 'package:universal_document_studio/features/documents/domain/document_provenance.dart';
+import 'package:universal_document_studio/features/documents/domain/document_section.dart';
+import 'package:universal_document_studio/features/documents/domain/text_run.dart';
+import 'package:universal_document_studio/features/documents/presentation/document_library_page.dart';
+import 'package:universal_document_studio/features/settings/data/key_value_settings_repository.dart';
+
+final _createdAt = DateTime.utc(2026, 12, 24, 10, 30);
+final _importedAt = DateTime.utc(2026, 12, 24, 10, 29, 30);
+final _updatedAt = DateTime.utc(2026, 12, 24, 11, 45);
+
+Document _document(
+  String id, {
+  required String title,
+  List<String> authors = const <String>[],
+  DocumentSourceType source = DocumentSourceType.imported,
+}) {
+  final isCreated = source == DocumentSourceType.created;
+  return Document(
+    id: id,
+    metadata: DocumentMetadata(
+      title: title,
+      authors: authors,
+      createdAt: _createdAt,
+      updatedAt: _updatedAt,
+    ),
+    provenance: DocumentProvenance(
+      source: source,
+      sourceFileName: isCreated ? null : 'source-$id.pdf',
+      importedAt: isCreated ? null : _importedAt,
+    ),
+    sections: <DocumentSection>[
+      DocumentSection(
+        id: 'section-$id',
+        blocks: <DocumentBlock>[
+          ParagraphBlock(
+            id: 'block-$id',
+            runs: <TextRun>[TextRun(text: 'Body of $id')],
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+StoragePath _documentPathForId(String id) {
+  final hex = utf8
+      .encode(id)
+      .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+      .join();
+  return StoragePath.parse('documents/doc-$hex.json');
+}
+
+Future<void> _pumpApp(
+  WidgetTester tester,
+  FileStoreDocumentRepository documentRepository,
+) async {
+  await tester.pumpWidget(
+    NexorApp(
+      settingsRepository: KeyValueSettingsRepository(InMemoryKeyValueStore()),
+      documentRepository: documentRepository,
+    ),
+  );
+  await _settle(tester);
+}
+
+Future<void> _settle(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+}
+
+void main() {
+  testWidgets('loads persisted local documents on the Home destination', (
+    tester,
+  ) async {
+    final store = InMemoryFileStore();
+    final repository = FileStoreDocumentRepository(store);
+    await repository.create(
+      _document(
+        'doc-1',
+        title: 'Field Notes',
+        authors: const <String>['Ada Lovelace'],
+      ),
+    );
+    await repository.create(
+      _document(
+        'doc-2',
+        title: 'Meeting Minutes',
+        source: DocumentSourceType.created,
+      ),
+    );
+
+    await _pumpApp(tester, repository);
+
+    expect(find.text('NEXOR'), findsOneWidget);
+    expect(find.byTooltip('Refresh documents'), findsOneWidget);
+    expect(find.text('Document library'), findsOneWidget);
+    expect(find.text('2 documents'), findsOneWidget);
+    expect(find.text('Field Notes'), findsOneWidget);
+    expect(find.text('Ada Lovelace'), findsOneWidget);
+    expect(find.text('Meeting Minutes'), findsOneWidget);
+    expect(find.textContaining('Imported · Updated'), findsOneWidget);
+    expect(find.textContaining('Created · Updated'), findsOneWidget);
+    expect(find.text('No documents yet'), findsNothing);
+  });
+
+  testWidgets('refresh action reloads the library from local storage', (
+    tester,
+  ) async {
+    final store = InMemoryFileStore();
+    final repository = FileStoreDocumentRepository(store);
+    await _pumpApp(tester, repository);
+
+    expect(find.text('No documents yet'), findsOneWidget);
+
+    await repository.create(_document('doc-1', title: 'Added Later'));
+    await tester.pump();
+    expect(find.text('Added Later'), findsNothing);
+
+    await tester.tap(find.byTooltip('Refresh documents'));
+    await _settle(tester);
+
+    expect(find.text('No documents yet'), findsNothing);
+    expect(find.text('Added Later'), findsOneWidget);
+    expect(find.text('1 document'), findsOneWidget);
+  });
+
+  testWidgets('startup load failure shows retry state and recovers', (
+    tester,
+  ) async {
+    final store = InMemoryFileStore();
+    await store.writeBytes(
+      _documentPathForId('doc-1'),
+      utf8.encode('{'),
+    );
+    final repository = FileStoreDocumentRepository(store);
+
+    await _pumpApp(tester, repository);
+
+    expect(find.text("Couldn't load documents"), findsOneWidget);
+    expect(
+      find.textContaining('could not be read from local storage'),
+      findsOneWidget,
+    );
+    expect(find.byKey(DocumentLibraryPage.retryButtonKey), findsOneWidget);
+    expect(find.text('No documents yet'), findsNothing);
+
+    await store.delete(_documentPathForId('doc-1'));
+    await tester.tap(find.byKey(DocumentLibraryPage.retryButtonKey));
+    await _settle(tester);
+
+    expect(find.text("Couldn't load documents"), findsNothing);
+    expect(find.text('No documents yet'), findsOneWidget);
+  });
+
+  testWidgets('failed refresh keeps the loaded library with an error banner', (
+    tester,
+  ) async {
+    final store = InMemoryFileStore();
+    final repository = FileStoreDocumentRepository(store);
+    await repository.create(_document('doc-1', title: 'Field Notes'));
+    await _pumpApp(tester, repository);
+
+    expect(find.text('Field Notes'), findsOneWidget);
+
+    await store.writeBytes(
+      _documentPathForId('doc-2'),
+      utf8.encode('{'),
+    );
+    await tester.tap(find.byTooltip('Refresh documents'));
+    await _settle(tester);
+
+    expect(find.byKey(DocumentLibraryPage.staleBannerKey), findsOneWidget);
+    expect(find.text("Couldn't refresh documents"), findsOneWidget);
+    expect(
+      find.textContaining('Showing the last loaded library'),
+      findsOneWidget,
+    );
+    expect(find.text('Field Notes'), findsOneWidget);
+
+    await store.delete(_documentPathForId('doc-2'));
+    await tester.tap(find.byKey(DocumentLibraryPage.retryButtonKey));
+    await _settle(tester);
+
+    expect(find.byKey(DocumentLibraryPage.staleBannerKey), findsNothing);
+    expect(find.text('Field Notes'), findsOneWidget);
+    expect(find.text('1 document'), findsOneWidget);
+  });
+}

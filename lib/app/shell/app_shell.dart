@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../design_system/design_system.dart';
+import '../../features/documents/application/document_library_controller.dart';
+import '../../features/documents/presentation/document_library_page.dart';
 import '../../features/settings/application/settings_controller.dart';
 import '../../features/settings/presentation/settings_page.dart';
-import 'home_page.dart';
 import 'placeholder_page.dart';
 
 enum AppDestination {
@@ -46,9 +49,14 @@ enum AppDestination {
 }
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, required this.settingsController});
+  const AppShell({
+    super.key,
+    required this.settingsController,
+    required this.documentLibraryController,
+  });
 
   final SettingsController settingsController;
+  final DocumentLibraryController documentLibraryController;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -69,9 +77,10 @@ class _AppShellState extends State<AppShell> {
       actions: [
         if (_selectedDestination == AppDestination.home)
           IconButton(
-            tooltip: 'Search',
-            onPressed: () {},
-            icon: const Icon(Icons.search),
+            tooltip: 'Refresh documents',
+            onPressed: () =>
+                unawaited(widget.documentLibraryController.refresh()),
+            icon: const Icon(Icons.refresh),
           ),
       ],
     );
@@ -81,7 +90,9 @@ class _AppShellState extends State<AppShell> {
     return IndexedStack(
       index: _selectedDestination.index,
       children: [
-        const HomePage(),
+        DocumentLibraryPage(
+          controller: widget.documentLibraryController,
+        ),
         const PlaceholderPage(
           icon: Icons.folder_outlined,
           message: 'Projects will appear here once document features '

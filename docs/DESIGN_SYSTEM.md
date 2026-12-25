@@ -12,9 +12,9 @@ The centralized design system lives in `lib/design_system/` and is exported thro
 - `theme/nexor_typography.dart`: Material 3 2021 typography resolved for the active color scheme brightness.
 - `theme/nexor_theme.dart`: `NexorTheme.light()` and `NexorTheme.dark()` returning configured Material 3 `ThemeData` with app bar, card, chip, dialog, filled button, navigation bar, input decoration, snack bar, tooltip, divider, progress indicator, and text selection themes.
 
-`lib/app/app.dart` (`NexorApp`) wires `NexorTheme.light()` / `NexorTheme.dark()` with `ThemeMode.system`. The app shell in `lib/app/shell/` consumes the theme, `NexorSpacing`, and `NexorBreakpoints`: compact widths (< 600) use a bottom `NavigationBar`, while wider layouts use a Material 3 `NavigationRail` alongside a vertical divider.
+`lib/app/app.dart` (`NexorApp`) wires `NexorTheme.light()` / `NexorTheme.dark()` with the persisted theme mode (SETTINGS-002). The app shell in `lib/app/shell/` consumes the theme, `NexorSpacing`, and `NexorBreakpoints`: compact widths (< 600) use a bottom `NavigationBar`, while wider layouts use a Material 3 `NavigationRail` alongside a vertical divider. The Home destination renders `DocumentLibraryPage` (DOCUMENT-004), which uses the centralized theme roles, spacing, cards, typography, and Material localizations for loading, error, empty, list, and stale-refresh states.
 
-Not yet implemented (deferred): dynamic wallpaper color, custom font families, custom brand iconography, full Material Expressive component variants beyond SDK defaults, and app shell navigation. Tests live in `test/design_system/nexor_theme_test.dart`.
+Not yet implemented (deferred): dynamic wallpaper color, custom font families, custom brand iconography, full Material Expressive component variants beyond SDK defaults, and deeper navigation/routing beyond the in-shell destination stack. Tests live in `test/design_system/nexor_theme_test.dart` and `test/features/documents/presentation/document_library_page_test.dart`.
 
 ## Non-negotiable visual language
 

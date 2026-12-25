@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:universal_document_studio/app/app.dart';
 import 'package:universal_document_studio/app/shell/app_shell.dart';
+import 'package:universal_document_studio/core/storage/testing/in_memory_file_store.dart';
 import 'package:universal_document_studio/core/storage/testing/in_memory_key_value_store.dart';
 import 'package:universal_document_studio/design_system/design_system.dart';
+import 'package:universal_document_studio/features/documents/data/file_store_document_repository.dart';
 import 'package:universal_document_studio/features/settings/data/key_value_settings_repository.dart';
 
 void main() {
@@ -13,8 +15,13 @@ void main() {
         settingsRepository: KeyValueSettingsRepository(
           InMemoryKeyValueStore(),
         ),
+        documentRepository: FileStoreDocumentRepository(
+          InMemoryFileStore(),
+        ),
       ),
     );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
   }
 
   Future<void> setSurfaceSize(WidgetTester tester, Size size) async {
@@ -24,7 +31,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
   }
 
-  testWidgets('app shell starts on the home destination', (tester) async {
+  testWidgets('app shell starts on the document library home', (tester) async {
     await setSurfaceSize(tester, const Size(480, 800));
     await pumpShell(tester);
 
@@ -36,8 +43,8 @@ void main() {
     expect(navigationBar.selectedIndex, AppDestination.home.index);
     expect(navigationBar.destinations, hasLength(AppDestination.values.length));
     expect(find.text('NEXOR'), findsOneWidget);
-    expect(find.byTooltip('Search'), findsOneWidget);
-    expect(find.text('Your document workspace'), findsOneWidget);
+    expect(find.byTooltip('Refresh documents'), findsOneWidget);
+    expect(find.text('No documents yet'), findsOneWidget);
   });
 
   testWidgets('selecting destinations updates the shell content', (
@@ -58,7 +65,7 @@ void main() {
       find.textContaining('Projects will appear here'),
       findsOneWidget,
     );
-    expect(find.byTooltip('Search'), findsNothing);
+    expect(find.byTooltip('Refresh documents'), findsNothing);
 
     await tester.tap(find.text('Scanner'));
     await tester.pump();
@@ -76,13 +83,14 @@ void main() {
     expect(find.text('Appearance'), findsOneWidget);
     expect(find.text('Theme'), findsOneWidget);
     expect(find.text('Haptic feedback'), findsOneWidget);
+    expect(find.byTooltip('Refresh documents'), findsNothing);
 
     await tester.tap(find.text('Home'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    expect(find.text('Your document workspace'), findsOneWidget);
-    expect(find.byTooltip('Search'), findsOneWidget);
+    expect(find.text('No documents yet'), findsOneWidget);
+    expect(find.byTooltip('Refresh documents'), findsOneWidget);
   });
 
   testWidgets('compact widths use bottom NavigationBar only', (tester) async {
@@ -110,7 +118,8 @@ void main() {
       navigationRail.destinations,
       hasLength(AppDestination.values.length),
     );
-    expect(find.text('Your document workspace'), findsOneWidget);
+    expect(find.text('No documents yet'), findsOneWidget);
+    expect(find.byTooltip('Refresh documents'), findsOneWidget);
   });
 
   testWidgets('NavigationRail switches destinations on expanded widths', (
@@ -135,7 +144,7 @@ void main() {
       find.textContaining('Document and QR scanning will be added'),
       findsOneWidget,
     );
-    expect(find.byTooltip('Search'), findsNothing);
+    expect(find.byTooltip('Refresh documents'), findsNothing);
 
     await tester.tap(
       find.descendant(of: rail, matching: find.text('Home')).first,
@@ -143,7 +152,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    expect(find.text('Your document workspace'), findsOneWidget);
+    expect(find.text('No documents yet'), findsOneWidget);
+    expect(find.byTooltip('Refresh documents'), findsOneWidget);
   });
 
   test('breakpoint classifies compact widths below 600', () {

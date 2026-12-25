@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:universal_document_studio/app/app.dart';
+import 'package:universal_document_studio/core/storage/testing/in_memory_file_store.dart';
 import 'package:universal_document_studio/core/storage/testing/in_memory_key_value_store.dart';
+import 'package:universal_document_studio/features/documents/data/file_store_document_repository.dart';
 import 'package:universal_document_studio/features/settings/data/key_value_settings_repository.dart';
 import 'package:universal_document_studio/features/settings/domain/app_settings.dart';
 import 'package:universal_document_studio/features/settings/domain/settings_exceptions.dart';
@@ -55,7 +57,14 @@ void main() {
     SettingsRepository repository,
   ) async {
     useCompactViewport(tester);
-    await tester.pumpWidget(NexorApp(settingsRepository: repository));
+    await tester.pumpWidget(
+      NexorApp(
+        settingsRepository: repository,
+        documentRepository: FileStoreDocumentRepository(
+          InMemoryFileStore(),
+        ),
+      ),
+    );
     await settleUi(tester);
   }
 
@@ -251,7 +260,14 @@ void main() {
   ) async {
     final repository = _PendingLoadRepository();
     useCompactViewport(tester);
-    await tester.pumpWidget(NexorApp(settingsRepository: repository));
+    await tester.pumpWidget(
+      NexorApp(
+        settingsRepository: repository,
+        documentRepository: FileStoreDocumentRepository(
+          InMemoryFileStore(),
+        ),
+      ),
+    );
     await tester.pump();
 
     await tester.tap(find.text('Settings'));

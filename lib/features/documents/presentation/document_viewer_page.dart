@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../../design_system/design_system.dart';
 import '../application/document_library_controller.dart';
@@ -32,6 +33,9 @@ class DocumentViewerPage extends StatefulWidget {
   static const Key retryButtonKey = Key('document-viewer-retry-button');
   static const Key contentKey = Key('document-viewer-content');
   static const Key titleKey = Key('document-viewer-title');
+  static const Key currentSectionTitleKey = Key(
+    'document-viewer-current-section-title',
+  );
   static const Key metadataKey = Key('document-viewer-metadata');
   static const Key emptyContentKey = Key('document-viewer-empty-content');
   static const Key searchButtonKey = Key('document-viewer-search-button');
@@ -63,6 +67,8 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
   bool _isDeleting = false;
   final Map<String, GlobalKey> _sectionKeys = <String, GlobalKey>{};
   final Map<String, GlobalKey> _paragraphKeys = <String, GlobalKey>{};
+  final ScrollController _scrollController = ScrollController();
+  String? _currentSectionId;
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   bool _isSearchOpen = false;
@@ -73,6 +79,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_refreshCurrentSection);
     unawaited(_load());
   }
 
@@ -94,6 +101,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       _document = null;
       _sectionKeys.clear();
       _paragraphKeys.clear();
+      _currentSectionId = null;
       _error = null;
       _status = _ViewerStatus.loading;
       unawaited(_load());
@@ -105,6 +113,9 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     _loadToken++;
     _renameToken++;
     _deleteToken++;
+    _scrollController
+      ..removeListener(_refreshCurrentSection)
+      ..dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
@@ -117,6 +128,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       return;
     }
     setState(() {
+      _currentSectionId = null;
       if (document == null) {
         _error = widget.controller.operationError;
         _status = _ViewerStatus.error;
@@ -139,6 +151,11 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
         _status = _ViewerStatus.ready;
       }
     });
+    if (document != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _refreshCurrentSection();
+      });
+    }
   }
 
   void _retry() {
@@ -150,6 +167,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       _searchOccurrences = const <_SearchOccurrence>[];
       _currentMatchIndex = -1;
       _paragraphKeys.clear();
+      _currentSectionId = null;
       _error = null;
       _status = _ViewerStatus.loading;
     });
@@ -261,10 +279,18 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       return;
     }
 
+    final currentSectionId = _computeCurrentSectionId();
+    if (currentSectionId != _currentSectionId) {
+      setState(() => _currentSectionId = currentSectionId);
+    }
+
     final selectedId = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
-      builder: (_) => _SectionContentsSheet(sections: sections),
+      builder: (_) => _SectionContentsSheet(
+        sections: sections,
+        currentSectionId: currentSectionId,
+      ),
     );
     if (!mounted || selectedId == null) {
       return;
@@ -279,6 +305,56 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       curve: NexorMotion.standard,
       alignment: 0,
     );
+    _refreshCurrentSection();
+  }
+
+  String? _computeCurrentSectionId() {
+    final document = _document;
+    if (document == null || !_scrollController.hasClients) {
+      return null;
+    }
+    final sections = _titledSections(document.sections);
+    if (sections.isEmpty) {
+      return null;
+    }
+
+    final position = _scrollController.position;
+    String? currentId;
+    double? nearestDistance;
+    for (final section in sections) {
+      final sectionContext = _sectionKeys[section.id]?.currentContext;
+      if (sectionContext == null || !sectionContext.mounted) {
+        continue;
+      }
+      final renderObject = sectionContext.findRenderObject();
+      if (renderObject is! RenderBox ||
+          !renderObject.attached ||
+          !renderObject.hasSize) {
+        continue;
+      }
+      final viewport = RenderAbstractViewport.maybeOf(renderObject);
+      if (viewport == null) {
+        continue;
+      }
+      final sectionTop = viewport.getOffsetToReveal(renderObject, 0.0).offset -
+          position.pixels;
+      final distance = sectionTop.abs();
+      if (nearestDistance == null || distance <= nearestDistance) {
+        nearestDistance = distance;
+        currentId = section.id;
+      }
+    }
+    return currentId ?? sections.first.id;
+  }
+
+  void _refreshCurrentSection() {
+    if (!mounted) {
+      return;
+    }
+    final currentSectionId = _computeCurrentSectionId();
+    if (currentSectionId != _currentSectionId) {
+      setState(() => _currentSectionId = currentSectionId);
+    }
   }
 
   void _toggleSearch() {
@@ -290,6 +366,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       return;
     }
     setState(() => _isSearchOpen = true);
+    _refreshCurrentSectionAfterLayout();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _isSearchOpen) {
         _searchFocusNode.requestFocus();
@@ -305,6 +382,33 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       _searchQuery = '';
       _searchOccurrences = const <_SearchOccurrence>[];
       _currentMatchIndex = -1;
+    });
+    _refreshCurrentSectionAfterLayout();
+  }
+
+  String? get _currentSectionTitle {
+    final document = _document;
+    if (document == null || _status != _ViewerStatus.ready) {
+      return null;
+    }
+    final sections = _titledSections(document.sections);
+    if (sections.isEmpty) {
+      return null;
+    }
+    final currentSectionId = _currentSectionId;
+    if (currentSectionId != null) {
+      for (final section in sections) {
+        if (section.id == currentSectionId) {
+          return section.title;
+        }
+      }
+    }
+    return sections.first.title;
+  }
+
+  void _refreshCurrentSectionAfterLayout() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _refreshCurrentSection();
     });
   }
 
@@ -455,9 +559,18 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
 
   @override
   Widget build(BuildContext context) {
+    final currentSectionTitle = _currentSectionTitle;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Document'),
+        title: Text(
+          currentSectionTitle ?? 'Document',
+          key: DocumentViewerPage.currentSectionTitleKey,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          semanticsLabel: currentSectionTitle == null
+              ? null
+              : 'Current section: $currentSectionTitle',
+        ),
         actions: _buildActions(),
       ),
       body: SafeArea(
@@ -490,6 +603,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
                 Expanded(
                   child: _ViewerContent(
                     document: _document!,
+                    scrollController: _scrollController,
                     sectionKeys: _sectionKeys,
                     paragraphKeys: _paragraphKeys,
                     searchQuery: _searchQuery,
@@ -603,6 +717,7 @@ class _ViewerErrorView extends StatelessWidget {
 class _ViewerContent extends StatelessWidget {
   const _ViewerContent({
     required this.document,
+    required this.scrollController,
     required this.sectionKeys,
     required this.paragraphKeys,
     required this.searchQuery,
@@ -610,6 +725,7 @@ class _ViewerContent extends StatelessWidget {
   });
 
   final Document document;
+  final ScrollController scrollController;
   final Map<String, GlobalKey> sectionKeys;
   final Map<String, GlobalKey> paragraphKeys;
   final String searchQuery;
@@ -629,6 +745,7 @@ class _ViewerContent extends StatelessWidget {
 
     return SingleChildScrollView(
       key: DocumentViewerPage.contentKey,
+      controller: scrollController,
       padding: const EdgeInsets.fromLTRB(
         NexorSpacing.xl,
         NexorSpacing.xl,
@@ -925,13 +1042,18 @@ class _ViewerSearchPanel extends StatelessWidget {
 }
 
 class _SectionContentsSheet extends StatelessWidget {
-  const _SectionContentsSheet({required this.sections});
+  const _SectionContentsSheet({
+    required this.sections,
+    required this.currentSectionId,
+  });
 
   final List<DocumentSection> sections;
+  final String? currentSectionId;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
 
     return SafeArea(
       child: Column(
@@ -955,10 +1077,14 @@ class _SectionContentsSheet extends StatelessWidget {
               itemCount: sections.length,
               itemBuilder: (context, index) {
                 final section = sections[index];
+                final isCurrent = section.id == currentSectionId;
                 return ListTile(
                   key: ValueKey<String>(
                     'document-viewer-contents-item-${section.id}',
                   ),
+                  selected: isCurrent,
+                  selectedColor: colorScheme.onSecondaryContainer,
+                  selectedTileColor: colorScheme.secondaryContainer,
                   leading: const Icon(Icons.notes_outlined),
                   title: Text(
                     section.title!,

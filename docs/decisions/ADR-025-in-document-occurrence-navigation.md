@@ -50,4 +50,4 @@ Making each highlighted occurrence a count and navigation stop keeps the visible
 - `flutter build apk --debug --target-platform android-arm64`: passed in 17.7s, producing `build/app/outputs/flutter-apk/app-debug.apk` (100,464,750 bytes).
 - `adb devices -l`: no device/emulator attached; on-device runtime behavior was not validated.
 - After the user's "commit, push and continue" instruction, DOCUMENT-011 was committed as `68810ab` and pushed to `origin/main` (`dd67a5b..68810ab`). Remote CI through `68810ab` was not verified.
-- DOCUMENT-012 changes, including this record, remain uncommitted/unpushed pending separate user authorization.
+- DOCUMENT-012 was committed as `e8c36fa` (`feat: add DOCUMENT-012 occurrence-level search counts and navigation (ADR-025)`) and pushed to `origin/main` after explicit user authorization; remote CI through `e8c36fa` was not verified.

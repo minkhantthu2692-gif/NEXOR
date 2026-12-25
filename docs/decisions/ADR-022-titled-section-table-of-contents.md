@@ -1,6 +1,6 @@
 # ADR-022: Titled-section table of contents in the paragraph viewer
 
-- Status: Accepted
+- Status: Accepted (extended by ADR-026 for DOCUMENT-013 current-section indication)
 - Date: 2026-12-25
 - Related task: DOCUMENT-009
 
@@ -34,7 +34,7 @@ A titled-section contents sheet is a small, familiar Material 3 navigation aid t
 ## Consequences
 
 - Documents without titled sections hide the contents action; untitled sections still render but are not listed.
-- The contents menu lists only section titles, not paragraph previews, and does not highlight the current section.
+- The contents menu lists only section titles, not paragraph previews. Current-section indication was later added by DOCUMENT-013 (ADR-026) without adding untitled entries or previews.
 - Section anchors are backed by `GlobalKey`s in the existing non-virtualized `SingleChildScrollView`. All visible sections remain built; a future virtualized reader would need controller-based anchors instead.
 - Renaming a document changes only document metadata, not section titles/IDs, so section keys remain stable for the viewer's lifetime. Reload or controller/document-ID changes reset keys.
 - The action opens a modal bottom-sheet route but adds no router, deep link, or navigation-stack integration. No new dependencies or platform code were added.

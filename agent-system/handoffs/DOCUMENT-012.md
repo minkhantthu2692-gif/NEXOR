@@ -1,6 +1,6 @@
 # Handoff — DOCUMENT-012
 
-- Status: completed (uncommitted/unpushed; commit/push requires separate user authorization)
+- Status: completed and pushed as `e8c36fa` with separate user authorization
 - Agent/tool: opencode
 - Date: 2026-12-25
 
@@ -71,7 +71,7 @@
 - Highlighting/search covers visible non-empty paragraph text only; metadata, document title, section headings, and empty paragraphs are not searched. No regex/fuzzy matching, diacritic normalization, locale-specific case folding, or cross-document search.
 - The search panel remains fixed above the non-virtualized `SingleChildScrollView`; an already-open read-only panel remains mounted if a rename/delete starts.
 - No Android device/emulator was attached; on-device runtime behavior is unvalidated. Remote CI through `68810ab` was not verified.
-- `DOCUMENT-012` changes, including this handoff, remain uncommitted/unpushed pending separate user authorization.
+- `DOCUMENT-012` changes, including this handoff, were later committed as `e8c36fa` and pushed to `origin/main` with explicit user authorization; see `agent-system/handoffs/DOCUMENT-013.md` for the subsequent task.
 
 ## Documentation and state updated
 
@@ -80,6 +80,10 @@
 - Updated `README.md`, `docs/ARCHITECTURE.md` (new DOCUMENT-012 section), `docs/DESIGN_SYSTEM.md`, `docs/ROADMAP.md`, `docs/SECURITY.md`, and `docs/TECH_STACK.md` for occurrence-level counting/navigation/emphasis, theme roles, accessibility, boundaries, status, and test/build results.
 - Updated `agent-system/handoffs/DOCUMENT-011.md` to record its commit/push at `68810ab`; added this handoff.
 - Updated all `agent-system/state/*` files: recorded `DOCUMENT-011` pushed at `68810ab`, `DOCUMENT-012` complete but uncommitted/unpushed, 242 total tests (158 documents-related), APK result, occurrence-level search behavior/limitations, and suggested `DOCUMENT-013`.
+
+## Post-handoff push
+
+- After this handoff, the user authorized the commit/push and continuation: `DOCUMENT-012` was committed as `e8c36fa` (`feat: add DOCUMENT-012 occurrence-level search counts and navigation (ADR-025)`) and pushed to `origin/main` (`68810ab..e8c36fa`). Remote CI through `e8c36fa` was not verified. `DOCUMENT-013` and `DOCUMENT-014` were then completed and remain uncommitted/unpushed pending separate user authorization.
 
 ## Remaining work within this task
 

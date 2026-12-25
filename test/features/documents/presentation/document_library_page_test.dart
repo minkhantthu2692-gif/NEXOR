@@ -278,6 +278,43 @@ Future<void> _openContents(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+void _expectContentsRow(
+  WidgetTester tester,
+  String sectionId,
+  ColorScheme colorScheme, {
+  required bool isCurrent,
+}) {
+  final row = find.byKey(
+    ValueKey<String>('document-viewer-contents-item-$sectionId'),
+  );
+  final tile = tester.widget<ListTile>(row);
+  expect(tile.selected, isCurrent);
+  expect(tile.selectedTileColor, colorScheme.secondaryContainer);
+  expect(tile.selectedColor, colorScheme.onSecondaryContainer);
+  expect(
+    tester.getSemantics(row),
+    isSemantics(
+      isSelected: isCurrent,
+      hasSelectedState: true,
+    ),
+  );
+}
+
+void _expectCurrentSectionTitle(
+  WidgetTester tester,
+  String title, {
+  bool isCurrentSection = true,
+}) {
+  final finder = find.byKey(DocumentViewerPage.currentSectionTitleKey);
+  expect(finder, findsOneWidget);
+  final text = tester.widget<Text>(finder);
+  expect(text.data, title);
+  expect(
+    text.semanticsLabel,
+    isCurrentSection ? 'Current section: $title' : isNull,
+  );
+}
+
 Future<void> _openSearch(WidgetTester tester) async {
   await tester.tap(find.byKey(DocumentViewerPage.searchButtonKey));
   await tester.pumpAndSettle();
@@ -877,6 +914,196 @@ void main() {
     expect(repository.deleteCalls, isEmpty);
   });
 
+  testWidgets(
+      'tracks the current section while scrolling and highlights its '
+      'contents row', (tester) async {
+    final semantics = tester.ensureSemantics();
+
+    final document = _document(
+      'doc-a',
+      title: 'Long Notes',
+      sections: <DocumentSection>[
+        DocumentSection(
+          id: 'sec-untitled',
+          blocks: <DocumentBlock>[
+            ParagraphBlock(
+              id: 'block-untitled',
+              runs: <TextRun>[TextRun(text: 'Untitled body')],
+            ),
+          ],
+        ),
+        _longSection('sec-a', 'Overview'),
+        _longSection('sec-b', 'Details'),
+        _longSection('sec-c', 'Appendix'),
+      ],
+    );
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[document],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-a');
+    await _settle(tester);
+
+    final colorScheme = Theme.of(
+      tester.element(find.byKey(DocumentViewerPage.contentKey)),
+    ).colorScheme;
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byKey(DocumentViewerPage.contentKey),
+        matching: find.byType(Scrollable),
+      ),
+    );
+
+    await _openContents(tester);
+    _expectContentsRow(tester, 'sec-a', colorScheme, isCurrent: true);
+    _expectContentsRow(tester, 'sec-b', colorScheme, isCurrent: false);
+    _expectContentsRow(tester, 'sec-c', colorScheme, isCurrent: false);
+
+    await tester.tap(
+      find.byKey(
+        const ValueKey<String>('document-viewer-contents-item-sec-b'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(DocumentViewerPage.contentsSheetKey), findsNothing);
+
+    await _openContents(tester);
+    _expectContentsRow(tester, 'sec-a', colorScheme, isCurrent: false);
+    _expectContentsRow(tester, 'sec-b', colorScheme, isCurrent: true);
+    _expectContentsRow(tester, 'sec-c', colorScheme, isCurrent: false);
+
+    await tester.tap(
+      find.byKey(
+        const ValueKey<String>('document-viewer-contents-item-sec-c'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await _openContents(tester);
+    _expectContentsRow(tester, 'sec-a', colorScheme, isCurrent: false);
+    _expectContentsRow(tester, 'sec-b', colorScheme, isCurrent: false);
+    _expectContentsRow(tester, 'sec-c', colorScheme, isCurrent: true);
+
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.byKey(DocumentViewerPage.contentsSheetKey), findsNothing);
+
+    final bottomOffset = scrollable.position.pixels;
+    expect(bottomOffset, greaterThan(0));
+    await tester.drag(
+      find.byKey(DocumentViewerPage.contentKey),
+      const Offset(0, 8000),
+    );
+    await tester.pumpAndSettle();
+    expect(scrollable.position.pixels, 0);
+    expect(scrollable.position.pixels, lessThan(bottomOffset));
+
+    await _openContents(tester);
+    _expectContentsRow(tester, 'sec-a', colorScheme, isCurrent: true);
+    _expectContentsRow(tester, 'sec-b', colorScheme, isCurrent: false);
+    _expectContentsRow(tester, 'sec-c', colorScheme, isCurrent: false);
+    semantics.dispose();
+
+    expect(repository.updateCalls, isEmpty);
+    expect(repository.deleteCalls, isEmpty);
+  });
+
+  testWidgets(
+      'shows the current section in the app bar while scrolling and '
+      'navigating', (tester) async {
+    final document = _document(
+      'doc-a',
+      title: 'Long Notes',
+      sections: <DocumentSection>[
+        DocumentSection(
+          id: 'sec-untitled',
+          blocks: <DocumentBlock>[
+            ParagraphBlock(
+              id: 'block-untitled',
+              runs: <TextRun>[TextRun(text: 'Untitled body')],
+            ),
+          ],
+        ),
+        _longSection('sec-a', 'Overview'),
+        _longSection('sec-b', 'Details'),
+        _longSection('sec-c', 'Appendix'),
+      ],
+    );
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[document],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-a');
+    await _settle(tester);
+    _expectCurrentSectionTitle(tester, 'Overview');
+
+    await _openContents(tester);
+    await tester.tap(
+      find.byKey(
+        const ValueKey<String>('document-viewer-contents-item-sec-b'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(DocumentViewerPage.contentsSheetKey), findsNothing);
+    _expectCurrentSectionTitle(tester, 'Details');
+
+    await _openContents(tester);
+    await tester.tap(
+      find.byKey(
+        const ValueKey<String>('document-viewer-contents-item-sec-c'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    _expectCurrentSectionTitle(tester, 'Appendix');
+
+    await tester.drag(
+      find.byKey(DocumentViewerPage.contentKey),
+      const Offset(0, 8000),
+    );
+    await tester.pumpAndSettle();
+    _expectCurrentSectionTitle(tester, 'Overview');
+
+    await _openSearch(tester);
+    await _enterSearch(tester, 'Details paragraph 0');
+    expect(find.text('1 of 1 match'), findsOneWidget);
+    _expectCurrentSectionTitle(tester, 'Details');
+
+    await tester.enterText(
+      find.byKey(DocumentViewerPage.searchFieldKey),
+      'Appendix paragraph 0',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 1 match'), findsOneWidget);
+    _expectCurrentSectionTitle(tester, 'Appendix');
+
+    await _closeSearch(tester);
+    _expectCurrentSectionTitle(tester, 'Appendix');
+
+    await _openContents(tester);
+    final currentRow = tester.widget<ListTile>(
+      find.byKey(
+        const ValueKey<String>('document-viewer-contents-item-sec-c'),
+      ),
+    );
+    expect(currentRow.selected, isTrue);
+
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.byKey(DocumentViewerPage.contentsSheetKey), findsNothing);
+    expect(repository.updateCalls, isEmpty);
+    expect(repository.deleteCalls, isEmpty);
+  });
+
   testWidgets('hides the table of contents when no section has a title', (
     tester,
   ) async {
@@ -896,6 +1123,7 @@ void main() {
     expect(find.byKey(DocumentViewerPage.renameButtonKey), findsOneWidget);
     expect(find.byKey(DocumentViewerPage.deleteButtonKey), findsOneWidget);
     expect(find.text('Body of doc-a'), findsOneWidget);
+    _expectCurrentSectionTitle(tester, 'Document', isCurrentSection: false);
   });
 
   testWidgets('keeps the table of contents when the library is stale', (

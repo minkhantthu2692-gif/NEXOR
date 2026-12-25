@@ -14,6 +14,7 @@ import 'package:universal_document_studio/features/documents/domain/document_rep
 import 'package:universal_document_studio/features/documents/domain/document_section.dart';
 import 'package:universal_document_studio/features/documents/domain/text_run.dart';
 import 'package:universal_document_studio/features/documents/presentation/document_library_page.dart';
+import 'package:universal_document_studio/features/documents/presentation/document_viewer_page.dart';
 import 'package:universal_document_studio/features/documents/presentation/new_document_dialog.dart';
 
 final _createdAt = DateTime.utc(2026, 12, 24, 10, 30);
@@ -26,10 +27,13 @@ final class _FakeDocumentRepository implements DocumentRepository {
 
   final List<Document> documents;
   final List<Document> createCalls = <Document>[];
+  final List<String> readCalls = <String>[];
   Completer<List<Document>>? pendingList;
   Completer<void>? pendingCreate;
+  Completer<Document>? pendingRead;
   Object? listError;
   Object? createError;
+  Object? readError;
   int listCalls = 0;
 
   @override
@@ -65,7 +69,19 @@ final class _FakeDocumentRepository implements DocumentRepository {
 
   @override
   Future<Document> read(String id) async {
-    throw UnimplementedError();
+    readCalls.add(id);
+    final pending = pendingRead;
+    if (pending != null) {
+      return pending.future;
+    }
+    final error = readError;
+    if (error != null) {
+      throw error;
+    }
+    return documents.firstWhere(
+      (document) => document.id == id,
+      orElse: () => throw DocumentNotFoundException(id),
+    );
   }
 
   @override
@@ -85,6 +101,8 @@ Document _document(
   List<String> authors = const <String>[],
   DocumentSourceType source = DocumentSourceType.imported,
   DateTime? updatedAt,
+  List<String>? bodyRuns,
+  List<DocumentSection>? sections,
 }) {
   final isCreated = source == DocumentSourceType.created;
   return Document(
@@ -100,17 +118,21 @@ Document _document(
       sourceFileName: isCreated ? null : 'source-$id.pdf',
       importedAt: isCreated ? null : _importedAt,
     ),
-    sections: <DocumentSection>[
-      DocumentSection(
-        id: 'section-$id',
-        blocks: <DocumentBlock>[
-          ParagraphBlock(
-            id: 'block-$id',
-            runs: <TextRun>[TextRun(text: 'Body of $id')],
+    sections: sections ??
+        <DocumentSection>[
+          DocumentSection(
+            id: 'section-$id',
+            blocks: <DocumentBlock>[
+              ParagraphBlock(
+                id: 'block-$id',
+                runs: <TextRun>[
+                  for (final text in bodyRuns ?? <String>['Body of $id'])
+                    TextRun(text: text),
+                ],
+              ),
+            ],
           ),
         ],
-      ),
-    ],
   );
 }
 
@@ -169,6 +191,18 @@ Future<void> _submitTitle(WidgetTester tester, String title) async {
 Future<void> _settle(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 100));
+}
+
+Future<void> _openDocumentCard(WidgetTester tester, String id) async {
+  await tester.tap(find.byKey(ValueKey<String>('document-card-$id')));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+}
+
+Future<void> _tapBack(WidgetTester tester) async {
+  await tester.tap(find.byType(BackButton));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
 }
 
 void main() {
@@ -436,6 +470,167 @@ void main() {
     await first.refresh();
     await _settle(tester);
     expect(find.text('Stale Library'), findsNothing);
+  });
+
+  testWidgets('opens a read-only document viewer from a card and returns', (
+    tester,
+  ) async {
+    final document = _document(
+      'doc-a',
+      title: 'Alpha Draft',
+      authors: const <String>['Ada Lovelace'],
+      bodyRuns: const <String>['First run ', 'and second run.'],
+    );
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[document],
+    )..pendingRead = Completer<Document>();
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    expect(find.text('Alpha Draft'), findsOneWidget);
+
+    await _openDocumentCard(tester, 'doc-a');
+
+    expect(find.byType(DocumentViewerPage), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.loadingViewKey), findsOneWidget);
+    expect(find.text('Loading document…'), findsOneWidget);
+    expect(repository.readCalls, <String>['doc-a']);
+    expect(find.text('Alpha Draft'), findsNothing);
+
+    repository.pendingRead!.complete(document);
+    await _settle(tester);
+
+    expect(find.byKey(DocumentViewerPage.loadingViewKey), findsNothing);
+    expect(find.byKey(DocumentViewerPage.contentKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.titleKey), findsOneWidget);
+    expect(find.text('Alpha Draft'), findsOneWidget);
+    expect(find.text('Ada Lovelace'), findsOneWidget);
+    expect(
+      find.text('Imported · Updated ${_updatedLabel()}'),
+      findsOneWidget,
+    );
+    expect(find.text('First run and second run.'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byIcon(Icons.edit), findsNothing);
+
+    await _tapBack(tester);
+
+    expect(find.byType(DocumentViewerPage), findsNothing);
+    expect(find.byKey(DocumentLibraryPage.listKey), findsOneWidget);
+    expect(find.text('Document library'), findsOneWidget);
+    expect(repository.readCalls, hasLength(1));
+  });
+
+  testWidgets('shows empty-content guidance for a document with no text', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document(
+          'doc-empty',
+          title: 'Blank Draft',
+          source: DocumentSourceType.created,
+          sections: <DocumentSection>[
+            DocumentSection(
+              id: 'section-doc-empty',
+              blocks: const <DocumentBlock>[],
+            ),
+          ],
+        ),
+      ],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-empty');
+    await _settle(tester);
+
+    expect(find.byType(DocumentViewerPage), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.emptyContentKey), findsOneWidget);
+    expect(find.text('No content yet'), findsOneWidget);
+    expect(
+      find.text('This document has no text content yet.'),
+      findsOneWidget,
+    );
+    expect(find.text('Blank Draft'), findsOneWidget);
+    expect(
+      find.text('Created · Updated ${_updatedLabel()}'),
+      findsOneWidget,
+    );
+    expect(find.byKey(DocumentViewerPage.errorViewKey), findsNothing);
+  });
+
+  testWidgets('shows a viewer error and retry reloads the document', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document('doc-a', title: 'Alpha Draft'),
+      ],
+    )..readError = const DocumentStorageException('read');
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-a');
+    await _settle(tester);
+
+    expect(repository.readCalls, hasLength(1));
+    expect(find.byKey(DocumentViewerPage.errorViewKey), findsOneWidget);
+    expect(find.text("Couldn't open document"), findsOneWidget);
+    expect(
+      find.textContaining('could not be read from local storage'),
+      findsOneWidget,
+    );
+    expect(find.byKey(DocumentViewerPage.retryButtonKey), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.contentKey), findsNothing);
+
+    repository.readError = null;
+    await tester.tap(find.byKey(DocumentViewerPage.retryButtonKey));
+    await _settle(tester);
+
+    expect(repository.readCalls, hasLength(2));
+    expect(find.byKey(DocumentViewerPage.errorViewKey), findsNothing);
+    expect(find.byKey(DocumentViewerPage.contentKey), findsOneWidget);
+    expect(find.text('Alpha Draft'), findsOneWidget);
+    expect(find.text('Body of doc-a'), findsOneWidget);
+  });
+
+  testWidgets('explains when a document was saved by a newer version', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document('doc-a', title: 'Future Doc'),
+      ],
+    )..readError = const UnsupportedDocumentSchemaException(
+        foundVersion: 2,
+        supportedVersion: 1,
+      );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-a');
+    await _settle(tester);
+
+    expect(find.byKey(DocumentViewerPage.errorViewKey), findsOneWidget);
+    expect(find.text("Couldn't open document"), findsOneWidget);
+    expect(
+      find.textContaining('saved by a newer version of NEXOR'),
+      findsOneWidget,
+    );
+    expect(find.byKey(DocumentViewerPage.retryButtonKey), findsOneWidget);
   });
 
   testWidgets('creates a new local document from the title prompt', (

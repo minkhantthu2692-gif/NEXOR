@@ -1,6 +1,6 @@
 # Handoff — DOCUMENT-005
 
-- Status: completed (uncommitted/unpushed; commit/push requires separate user authorization)
+- Status: completed (committed and pushed as `4cb9f94` with explicit user authorization)
 - Agent/tool: opencode
 - Date: 2026-12-25
 
@@ -13,7 +13,7 @@ Added minimal local document creation from the Home library while leaving all ot
 - Updated `DocumentLibraryPage` with an optional injected `NewDocumentFactory`, a Material 3 extended FAB "New document" visible only when `ready` (empty and populated lists), disabled/"Creating…" while `isMutating`, and hidden when loading or showing an error/stale-refresh state.
 - Confirming the dialog builds the document, calls `DocumentLibraryController.create`, relies on the controller's post-success upsert/notify to update the visible list (no extra `refresh()`), shows a success SnackBar `Created "<title>"`, and shows typed, non-destructive SnackBar guidance on failure while preserving the library. Increased list/empty bottom padding for the FAB.
 - No new dependency, schema/codec/repository change, route, platform/Kotlin change, open/delete/reader/editor/import/export UI, or AI/cloud work was added.
-- `DOCUMENT-004` was committed and pushed as `ac396b0` with explicit user authorization before this task began; the `DOCUMENT-005` changes remain uncommitted/unpushed.
+- `DOCUMENT-004` was committed and pushed as `ac396b0` with explicit user authorization before this task began. After handoff, the user authorized "committ, push and continue"; `DOCUMENT-005` was committed as `4cb9f94` and pushed to `origin/main`, and work continued with `DOCUMENT-006`.
 
 ## Files changed
 
@@ -64,7 +64,7 @@ Documentation/state modified:
 - `flutter test -r expanded`: passed, 215 tests (206 prior + 9 new: 4 factory unit tests + 4 page creation widget tests + 1 app integration test).
 - `flutter build apk --debug --target-platform android-arm64`: passed in 15.3s, producing `build/app/outputs/flutter-apk/app-debug.apk` (100,424,587 bytes).
 - `adb devices -l`: no devices attached; install/on-device runtime validation not performed.
-- Git: `main` at `ac396b0` tracking `origin/main`; DOCUMENT-005 code and docs are uncommitted/unpushed (no commit/push authorized for this task).
+- Git: during implementation `main` was at `ac396b0` tracking `origin/main` and DOCUMENT-005 changes were uncommitted. After handoff, the user authorized commit/push; DOCUMENT-005 was committed as `4cb9f94` and pushed to `origin/main`.
 
 Tests added:
 
@@ -75,14 +75,14 @@ Tests added:
 ## Known limitations / blockers
 
 - No Android device/emulator attached; debug APK was built but not installed or runtime-validated on-device.
-- Remote CI status through `ac396b0` was not verified in this environment.
-- The library supports list + create only; there is no open/delete/rename UI, reader/editor, import/export, search, sort controls, pagination, AI, or cloud sync. The controller's `loadDocument`, `save`, and `delete` APIs remain unexercised by the UI.
+- Remote CI status through `4cb9f94` was not verified in this environment.
+- As delivered by DOCUMENT-005 (before DOCUMENT-006), the library supported list + create only; there was no open/delete/rename UI, viewer/editor, import/export, search, sort controls, pagination, AI, or cloud sync. The controller's `loadDocument`, `save`, and `delete` APIs were unexercised by the UI at that time.
 - Creation feedback is a transient SnackBar; failure leaves `operationError` set until the next operation and offers no inline retry. A refresh starting after the dialog opens can cause `create` to return `false`.
 - Titles are trimmed but have no explicit UI length limit beyond model/codec/repository behavior; generated IDs are independent of the title. New documents contain one empty section and no block-editing UI.
 - The FAB is hidden during loading and error/stale-error states and disabled during any mutation (including delete/save, though those have no UI yet).
 - Full library/documents remain in memory; any corrupt/malformed/unsupported-schema file still fails the whole list load; no database/index, migrations, payload-size limit, or performance measurement.
 - `FileSystemFileStore` is app-private but unencrypted; no managed path convention, backup/restore, quota, cache eviction, or SAF import/export.
-- DOCUMENT-005 changes are uncommitted/unpushed; commit/push requires separate user authorization.
+- DOCUMENT-005 changes were committed and pushed as `4cb9f94` with separate user authorization; the subsequent DOCUMENT-006 work is uncommitted/unpushed.
 
 ## Documentation and state updated
 

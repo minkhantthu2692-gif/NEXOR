@@ -14,6 +14,7 @@ import 'package:universal_document_studio/features/documents/domain/document_pro
 import 'package:universal_document_studio/features/documents/domain/document_section.dart';
 import 'package:universal_document_studio/features/documents/domain/text_run.dart';
 import 'package:universal_document_studio/features/documents/presentation/document_library_page.dart';
+import 'package:universal_document_studio/features/documents/presentation/document_viewer_page.dart';
 import 'package:universal_document_studio/features/documents/presentation/new_document_dialog.dart';
 import 'package:universal_document_studio/features/settings/data/key_value_settings_repository.dart';
 
@@ -114,6 +115,41 @@ void main() {
     expect(find.textContaining('Imported · Updated'), findsOneWidget);
     expect(find.textContaining('Created · Updated'), findsOneWidget);
     expect(find.text('No documents yet'), findsNothing);
+  });
+
+  testWidgets('opens a read-only document viewer from the Home library', (
+    tester,
+  ) async {
+    final store = InMemoryFileStore();
+    final repository = FileStoreDocumentRepository(store);
+    await repository.create(
+      _document(
+        'doc-1',
+        title: 'Field Notes',
+        authors: const <String>['Ada Lovelace'],
+      ),
+    );
+    await _pumpApp(tester, repository);
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('document-card-doc-1')),
+    );
+    await _settle(tester);
+
+    expect(find.byType(DocumentViewerPage), findsOneWidget);
+    expect(find.byKey(DocumentViewerPage.titleKey), findsOneWidget);
+    expect(find.text('Field Notes'), findsOneWidget);
+    expect(find.text('Ada Lovelace'), findsOneWidget);
+    expect(find.text('Body of doc-1'), findsOneWidget);
+    expect(find.textContaining('Imported · Updated'), findsOneWidget);
+    expect(find.text('Document library'), findsNothing);
+
+    await tester.tap(find.byType(BackButton));
+    await _settle(tester);
+
+    expect(find.byType(DocumentViewerPage), findsNothing);
+    expect(find.text('Document library'), findsOneWidget);
+    expect(find.text('Field Notes'), findsOneWidget);
   });
 
   testWidgets('refresh action reloads the library from local storage', (

@@ -7,14 +7,16 @@ import '../application/document_library_controller.dart';
 import '../application/new_document_factory.dart';
 import '../domain/document.dart';
 import '../domain/document_exceptions.dart';
-import '../domain/document_provenance.dart';
+import 'document_source_display.dart';
+import 'document_viewer_page.dart';
 import 'new_document_dialog.dart';
 
 /// Material 3 document library rendered on the Home destination.
 ///
 /// Shows the loading, error, empty, and list states of a
-/// [DocumentLibraryController] and supports creating a new local document from
-/// a title prompt. It does not open, edit, delete, or import documents.
+/// [DocumentLibraryController], supports creating a new local document from a
+/// title prompt, and opens a read-only viewer for a selected document. It does
+/// not edit, delete, or import documents.
 class DocumentLibraryPage extends StatefulWidget {
   const DocumentLibraryPage({
     super.key,
@@ -69,6 +71,17 @@ class _DocumentLibraryPageState extends State<DocumentLibraryPage> {
     unawaited(widget.controller.load());
   }
 
+  Future<void> _openDocument(Document document) {
+    return Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DocumentViewerPage(
+          controller: widget.controller,
+          documentId: document.id,
+        ),
+      ),
+    );
+  }
+
   Future<void> _createDocument() async {
     final title = await showNewDocumentDialog(context);
     if (!mounted || title == null) {
@@ -120,10 +133,14 @@ class _DocumentLibraryPageState extends State<DocumentLibraryPage> {
                   : _LibraryList(
                       documents: controller.documents,
                       onRetry: _retry,
+                      onOpen: _openDocument,
                     ),
               DocumentLibraryStatus.ready => controller.documents.isEmpty
                   ? const _LibraryEmptyView()
-                  : _LibraryList(documents: controller.documents),
+                  : _LibraryList(
+                      documents: controller.documents,
+                      onOpen: _openDocument,
+                    ),
             },
           ),
           if (canCreate)
@@ -344,9 +361,14 @@ class _StaleLibraryBanner extends StatelessWidget {
 }
 
 class _LibraryList extends StatelessWidget {
-  const _LibraryList({required this.documents, this.onRetry});
+  const _LibraryList({
+    required this.documents,
+    required this.onOpen,
+    this.onRetry,
+  });
 
   final List<Document> documents;
+  final ValueChanged<Document> onOpen;
   final VoidCallback? onRetry;
 
   @override
@@ -393,7 +415,10 @@ class _LibraryList extends StatelessWidget {
         const SizedBox(height: NexorSpacing.sm),
         for (var index = 0; index < documents.length; index++) ...[
           if (index > 0) const SizedBox(height: NexorSpacing.sm),
-          _DocumentCard(document: documents[index]),
+          _DocumentCard(
+            document: documents[index],
+            onTap: () => onOpen(documents[index]),
+          ),
         ],
       ],
     );
@@ -401,9 +426,10 @@ class _LibraryList extends StatelessWidget {
 }
 
 class _DocumentCard extends StatelessWidget {
-  const _DocumentCard({required this.document});
+  const _DocumentCard({required this.document, required this.onTap});
 
   final Document document;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -420,6 +446,7 @@ class _DocumentCard extends StatelessWidget {
       key: ValueKey<String>('document-card-${document.id}'),
       margin: EdgeInsets.zero,
       child: ListTile(
+        onTap: onTap,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: NexorSpacing.lg,
           vertical: NexorSpacing.sm,
@@ -427,7 +454,11 @@ class _DocumentCard extends StatelessWidget {
         leading: CircleAvatar(
           backgroundColor: colorScheme.secondaryContainer,
           foregroundColor: colorScheme.onSecondaryContainer,
-          child: Icon(_sourceIcon(provenance.source), size: 20),
+          child: Icon(documentSourceIcon(provenance.source), size: 20),
+        ),
+        trailing: Icon(
+          Icons.chevron_right,
+          color: colorScheme.onSurfaceVariant,
         ),
         title: Text(
           metadata.title,
@@ -446,7 +477,8 @@ class _DocumentCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               Text(
-                '${_sourceLabel(provenance.source)} · Updated $updated',
+                '${documentSourceLabel(provenance.source)} · '
+                'Updated $updated',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodySmall?.copyWith(
@@ -488,23 +520,5 @@ String _describeLoadError(DocumentException? error) {
     DocumentOperationException() =>
       'Documents could not be loaded from local storage. Please try again.',
     _ => 'Documents could not be loaded. Please try again.',
-  };
-}
-
-String _sourceLabel(DocumentSourceType source) {
-  return switch (source) {
-    DocumentSourceType.created => 'Created',
-    DocumentSourceType.imported => 'Imported',
-    DocumentSourceType.scanned => 'Scanned',
-    DocumentSourceType.derived => 'Derived',
-  };
-}
-
-IconData _sourceIcon(DocumentSourceType source) {
-  return switch (source) {
-    DocumentSourceType.created => Icons.description_outlined,
-    DocumentSourceType.imported => Icons.upload_file_outlined,
-    DocumentSourceType.scanned => Icons.document_scanner_outlined,
-    DocumentSourceType.derived => Icons.account_tree_outlined,
   };
 }

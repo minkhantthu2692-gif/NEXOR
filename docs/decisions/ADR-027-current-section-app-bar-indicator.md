@@ -1,6 +1,6 @@
 # ADR-027: Current-section reading indicator in the viewer app bar
 
-- Status: Accepted (extended by ADR-028 for DOCUMENT-015 viewer reading-progress indicator)
+- Status: Accepted (extended by ADR-028 for DOCUMENT-015 viewer reading-progress indicator; contents listing extended by ADR-029 for DOCUMENT-016 untitled-section entries without changing app-bar behavior)
 - Date: 2026-12-25
 - Related task: DOCUMENT-014
 
@@ -21,12 +21,12 @@ The viewer already stores the tracked current-section ID, recomputes it from the
   - for the fallback "Document" title, leave the default semantics unchanged;
   - do not add a tooltip, live-region announcement, progress bar, or animation; the title updates through the existing `setState` from DOCUMENT-013 when the current section changes.
 - Preserve all existing behavior:
-  - current-section tracking/highlighting in the contents sheet, contents jump scrolling and motion, titles-only listing, and section `GlobalKey`/`Scrollable.ensureVisible` anchors;
+  - current-section tracking/highlighting in the contents sheet, contents jump scrolling and motion, titles-only listing at this task's completion (later extended to untitled visible sections by DOCUMENT-016; ADR-029), and section `GlobalKey`/`Scrollable.ensureVisible` anchors;
   - in-document search matching, occurrence counts/navigation, highlighting, and clear/close/no-match states;
   - title rename, confirmed deletion, loading/error/Retry, empty-content guidance, read-only viewer behavior, stale-library availability, and pending-mutation hiding of actions;
   - existing app-bar actions, keys, and the document title rendered in the reading content.
 - Keep the change presentation-only: no repository writes, persistence, logging, network access, new dependencies, or domain/model/codec/repository/controller/platform/Kotlin changes.
-- Non-goals: reading-progress bars or percentages (a reading-progress bar was later added by DOCUMENT-015; ADR-028), section position counters, animated title transitions, tapping the title to open contents, auto-scroll, untitled-section contents entries, in-sheet search/filter, page navigation, zoom/layout controls, annotations, content editing/replace, import/export/share, AI, cloud sync, router/deep links, new dependencies, or domain/model/codec/repository/controller/platform/Kotlin changes.
+- Non-goals: reading-progress bars or percentages (later added by DOCUMENT-015; ADR-028), section position counters, animated title transitions, tapping the title to open contents, auto-scroll, untitled-section contents entries (later added by DOCUMENT-016; ADR-029), in-sheet search/filter, page navigation, zoom/layout controls, annotations, content editing/replace, import/export/share, AI, cloud sync, router/deep links, new dependencies, or domain/model/codec/repository/controller/platform/Kotlin changes.
 
 ## Rationale
 
@@ -41,6 +41,7 @@ The viewer already computes and maintains the current section for the contents s
 - Because the indicator is derived from state that is only recomputed when scroll/viewport geometry changes, title changes from metadata-only rename do not disturb it, and reload/Retry/controller or document-ID replacement falls back to the loading title until the new document is ready.
 - No new dependencies or platform code were added.
 - DOCUMENT-015 (ADR-028) later added a reading-progress bar under the same ready app bar while leaving the current-section title, actions, and refresh behavior unchanged.
+- DOCUMENT-016 (ADR-029) later extended the contents sheet to list untitled visible sections with fallback labels; the app-bar current-section title still considers only titled visible sections and still falls back to "Document" for all-untitled documents.
 
 ## Validation notes
 

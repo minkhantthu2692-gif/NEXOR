@@ -1,125 +1,56 @@
-# OpenCode Quick‑Start Prompts (copy‑paste ready)
-*All paths assume you are in the repository root `C:\universal_document_studio`.*
+# NEXOR – Quick‑Start Prompt (re‑install / fresh OpenCode)
 
-## 1. Install OpenCode (if not already installed)
-
+## 1️⃣ Get the repo
 ```powershell
-# Scoop
-scoop install opencode
-
-# winget
-winget install -e --id OpenCode.opencode
-
-# Manual (download the binary from https://opencode.ai and add it to your PATH)
-```
-
-## 2. Get (or keep) the project
-
-```powershell
-# If you already have a local copy, just cd into it:
-cd C:\universal_document_studio
-
-# If you need to clone from GitHub (the repo URL is public):
 git clone https://github.com/minkhantthu2692-gif/NEXOR.git
 cd NEXOR
-# The repository is the “universal_document_studio” folder used throughout this session.
+git checkout main          # → origin/main is at 4845771 (DOCUMENT‑015 docs status) + DOCUMENT‑016 push
 ```
-
-## 3. Checkout the last authorized commit (DOCUMENT‑011)
-
+2️⃣ Install deps & run quality gates
 ```powershell
-git checkout 68810ab   # → HEAD and origin/main both point at the DOCUMENT‑011 commit
-```
-
-**Why?**  
-`68810ab` is the commit that contains the DOCUMENT‑011 changes (rich‑text match highlighting) and the push to `origin/main`. All documentation, state files and tests that were validated are rooted at this commit.
-
-## 4. Install Flutter / Dart tooling (if not already present)
-
-```powershell
-# Ensure Flutter is on the path and available:
-flutter --version    # should print something like Flutter 3.47.8
-
-# Get the project’s dependencies:
 flutter pub get
+dart format --output=none --set-exit-if-changed .
+flutter analyze               # → “No issues found!”
+flutter test -r compact       # → 248 tests pass (38 page widget tests)
 ```
-
-## 5. Run the quality‑gate suite that was previously validated
-
+3️⃣ Verify the task state
 ```powershell
-# Format check (69 files, 0 changes)
-dart format --output=none --set-exit-if-changed lib test
-
-# Static analysis
-flutter analyze   # “No issues found!”
-
-# Full test suite (242 tests – the new occurrence‑count/navigation test is included)
-flutter test -r compact   # 242 tests passed
-
-# Debug APK build (≈18 s, ≈100 MB)
-flutter build apk --debug --target-platform android-arm64
+# Read the four mandatory state files (OpenCode expects them)
+cat agent-system\BOOTSTRAP.md
+cat agent-system\WORKFLOW.md
+cat agent-system\state\PROJECT_STATE.md
+cat agent-system\state\CURRENT_TASK.md
+cat agent-system\state\CURRENT_PHASE.md
+cat agent-system\state\ACTIVE_TASKS.md
+cat agent-system\state\BLOCKERS.md
+cat agent-system\state\NEXT_ACTIONS.md
 ```
+You should see:
+- PROJECT_STATE.md – 248 tests, 164 docs‑related, head at ad421f0 (DOCUMENT‑016 committed & pushed).
+- CURRENT_TASK.md – last completed task = DOCUMENT‑016; no task in progress.
+- NEXT_ACTIONS.md – “No tasks are currently authorized.”
 
-**Result:** All checks should pass exactly as they did in the original session. If any fail, re‑run `flutter pub get` and verify that the Flutter/Dart versions match the ones listed in the project’s `pubspec.lock`.
+4️⃣ (Optional) Start a new explicit task
+If you want to begin another feature (e.g. DOCUMENT‑017):
+1. Edit agent-system\state\CURRENT_TASK.md – set the new task_id and description.
+2. Edit agent-system\state\NEXT_ACTIONS.md – add a new numbered suggestion.
+3. Re‑run the three quality‑gate commands above to confirm the suite still passes.
 
-## 6. (Optional) Keep the uncommitted DOCUMENT‑012 work
-
-If you want to continue with the next task (occurrence‑level counts/navigation) right away, tell OpenCode to start it:
-
+5️⃣ Handy one‑liners
 ```powershell
-# Tell OpenCode to begin the unauthorised DOCUMENT‑012 task
-/continue DOCUMENT-012
+# Show current task / phase
+(gc agent-system\state\CURRENT_TASK.md).Trim()
+(gc agent-system\state\CURRENT_PHASE.md).Trim()
+
+# List uncommitted changes
+git status --short
+
+# Re‑run tests after any edit
+flutter test -r compact
 ```
-
-**Note:** The task is not authorised by the workflow rules, so OpenCode will ask you to confirm before it starts.  
-If you prefer to wait for an explicit user OK, just skip this step and resume later with `/resume`.
-
-## 7. Files that must be present for a seamless resume
-*(You can copy them from the original checkout or from a backup; they are already in the repo at `68810ab`.)*
-
-| Path |
-|------|
-| `agent-system/handoffs/DOCUMENT-011.md` |
-| `agent-system/handoffs/DOCUMENT-010.md` |
-| `agent-system/state/PROJECT_STATE.md` |
-| `agent-system/state/CURRENT_PHASE.md` |
-| `agent-system/state/CURRENT_TASK.md` |
-| `agent-system/state/ACTIVE_TASKS.md` |
-| `agent-system/state/BLOCKERS.md` |
-| `agent-system/state/NEXT_ACTIONS.md` |
-| `docs/decisions/ADR-025-in-document-occurrence-navigation.md` |
-| `docs/decisions/ADR-024-in-document-match-highlighting.md` |
-| `docs/decisions/ADR-023-in-document-paragraph-search.md` |
-| `README.md` |
-| `docs/ARCHITECTURE.md` |
-| `docs/ROADMAP.md` |
-| `docs/DESIGN_SYSTEM.md`, `docs/TECH_STACK.md`, `docs/SECURITY.md` |
-| `lib/features/documents/presentation/document_viewer_page.dart` |
-| `test/features/documents/presentation/document_library_page_test.dart` |
-
-**Tip:** If you keep the whole repository folder (as shown above) you won’t need to manually copy anything – just `git checkout 68810ab` and the `flutter pub get / flutter test` pipeline will restore everything exactly as it was when we stopped.
-
-## 8. Quick “one‑liner” to get everything going again
-
-If you just want a single command that does steps 2‑5 (checkout, get deps, run the three quality gates) you can paste this entire block into a PowerShell window inside the repo:
-
-```powershell
-# -------------------------------------------------
-# One‑shot resume (checkout + deps + quality gates)
-# -------------------------------------------------
-git checkout 68810ab && \
-flutter pub get && \
-dart format --output=none --set-exit-if-changed lib test && \
-flutter analyze && \
-flutter test -r compact && \
-flutter build apk --debug --target-platform android-arm64
-```
-
-Running the line above will leave you at a clean, validated state ready for either:
-
-- **Continuing with DOCUMENT‑012** (occurrence‑level counts/navigation) – just type `/continue DOCUMENT-012` in the same OpenCode session, or  
-- **Stopping and waiting for a later explicit instruction.**
-
----
-
-That’s it! Paste the blocks you need, hit Enter, and OpenCode (or any Flutter‑aware AI agent) will bring your project back to the exact point where we finished the previous session. If you have any other constraints (different branch, alternative CI runner, etc.) just let me know and I’ll adjust the prompts. Happy coding!
+6️⃣ Bottom line
+1. Clone / pull to main at 4845771 + DOCUMENT‑016 push (ad421f0).
+2. Run flutter pub get → dart format → flutter analyze → flutter test.
+3. Read the eight state files (see list above).
+4. Either stop (per the one‑task‑at‑a‑time rule) or authorise a new task and continue.
+Save this markdown as quick-start-prompt.md and you’ll have a reproducible bootstrap for any fresh OpenCode installation or a different AI agent.

@@ -1,6 +1,6 @@
 # ADR-022: Titled-section table of contents in the paragraph viewer
 
-- Status: Accepted (extended by ADR-026 for DOCUMENT-013 current-section indication)
+- Status: Accepted (extended by ADR-026 for DOCUMENT-013 current-section indication and by ADR-029 for DOCUMENT-016 untitled-section contents entries)
 - Date: 2026-12-25
 - Related task: DOCUMENT-009
 
@@ -25,7 +25,7 @@ DOCUMENT-006 delivered a read-only paragraph viewer that renders all visible sec
   - After the sheet closes with a section ID, resolve its key and call `Scrollable.ensureVisible` on the section context with `NexorMotion.medium` duration, `NexorMotion.standard` curve, and `alignment: 0`.
   - Ignore a missing/unmounted key or dismissed sheet.
 - Keep loading, error/Retry, empty-content, read-only content, rename, and delete behavior unchanged. No domain, codec, repository, controller, platform, or dependency changes.
-- Non-goals: untitled-section entries, search, page navigation, zoom/layout controls, annotations, content editing, import/export, AI, cloud sync, router/deep links, new dependencies, or platform/Kotlin changes.
+- Non-goals: untitled-section entries (later added by DOCUMENT-016; ADR-029), search, page navigation, zoom/layout controls, annotations, content editing, import/export, AI, cloud sync, router/deep links, new dependencies, or platform/Kotlin changes.
 
 ## Rationale
 
@@ -33,8 +33,8 @@ A titled-section contents sheet is a small, familiar Material 3 navigation aid t
 
 ## Consequences
 
-- Documents without titled sections hide the contents action; untitled sections still render but are not listed.
-- The contents menu lists only section titles, not paragraph previews. Current-section indication was later added by DOCUMENT-013 (ADR-026) without adding untitled entries or previews.
+- At DOCUMENT-009 completion, documents without titled sections hid the contents action; untitled sections still rendered but were not listed. DOCUMENT-016 (ADR-029) later extended the contents sheet to all visible sections, creating anchors for untitled rows and using presentation-only `Untitled section N` labels.
+- The contents menu lists section titles (or generated untitled fallback labels), not paragraph previews. Current-section indication was later added by DOCUMENT-013 (ADR-026) without adding previews; DOCUMENT-016 (ADR-029) later added untitled-section entries while keeping current-section indication limited to titled sections.
 - Section anchors are backed by `GlobalKey`s in the existing non-virtualized `SingleChildScrollView`. All visible sections remain built; a future virtualized reader would need controller-based anchors instead.
 - Renaming a document changes only document metadata, not section titles/IDs, so section keys remain stable for the viewer's lifetime. Reload or controller/document-ID changes reset keys.
 - The action opens a modal bottom-sheet route but adds no router, deep link, or navigation-stack integration. No new dependencies or platform code were added.

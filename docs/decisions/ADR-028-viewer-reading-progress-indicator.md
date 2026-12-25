@@ -24,7 +24,7 @@ DOCUMENT-013 (ADR-026) added current-section tracking and contents highlighting,
   - screen-reader semantics from the indicator's built-in progress-bar wrapper: label `Reading progress`, value `NN%` (whole-percent rounded), minimum `0`, maximum `100`, and progress-bar role;
   - use the existing `NexorTheme` progress-indicator styling and primary/track color roles; do not add a percentage label, custom painter, animation, or app-bar action.
 - Keep loading/error states without an `AppBar.bottom` indicator. Preserve the DOCUMENT-014 current-section app-bar title, all existing app-bar actions, and all existing behavior:
-  - titled-section contents listing, selected-row styling/semantics, and `Scrollable.ensureVisible` jumps/motion;
+  - contents listing (later extended to untitled visible sections by DOCUMENT-016; ADR-029), selected-row styling/semantics, and `Scrollable.ensureVisible` jumps/motion;
   - in-document search matching, occurrence counts/navigation/wrapping, highlighting, clear/close states, and search-panel layout;
   - title rename, confirmed deletion, loading/error/Retry, empty-content guidance, read-only rendering, stale-library availability, pending-mutation action visibility/progress, back navigation, and the reading-content document title.
 - Keep the change presentation-only: no repository writes, persistence, logging, network access, new dependencies, or domain/model/codec/repository/controller/platform/Kotlin changes.
@@ -42,6 +42,7 @@ The existing scroll position is the simplest stable source for coarse reading pr
 - Progress is a linear scroll-offset ratio, not a page count or reading-time estimate, and is not per-section progress. Percentages are rounded to whole percent for semantics only.
 - Measurement inherits the existing non-virtualized `SingleChildScrollView` and `ScrollController` behavior; a future virtualized reader would need to revise how progress and current sections are derived.
 - Metadata-only title rename preserves progress; controller/document-ID replacement resets it. No new dependencies or platform code were added.
+- DOCUMENT-016 (ADR-029) later extended the contents sheet to list untitled visible sections with presentation-only fallback labels while leaving the reading-progress calculation, semantics, and refresh behavior unchanged.
 
 ## Validation notes
 

@@ -1,6 +1,6 @@
 # ADR-026: Current-section indication in the titled-section contents sheet
 
-- Status: Accepted (extended by ADR-027 for DOCUMENT-014 app-bar current-section indicator and ADR-028 for DOCUMENT-015 reading-progress indicator)
+- Status: Accepted (extended by ADR-027 for DOCUMENT-014 app-bar current-section indicator, ADR-028 for DOCUMENT-015 reading-progress indicator, and ADR-029 for DOCUMENT-016 untitled-section contents entries)
 - Date: 2026-12-25
 - Related task: DOCUMENT-013
 
@@ -30,7 +30,7 @@ The viewer already renders all visible sections in one non-virtualized `SingleCh
   - the row's existing `ListTile` semantics (including selected/button state) remain enabled, and every row keeps its existing key, title-only content, `Icons.notes_outlined` leading icon, 3-line limit, and pop-with-section-ID tap behavior;
   - because the modal sheet blocks reading interaction while open, the computed selection is evaluated on open; after a row tap and scroll completes, the next open reflects the newly current section.
 - Preserve titles-only contents listing, section jumping, in-document search with occurrence-level counts/navigation and highlighting, title rename, confirmed deletion, loading/error/Retry, empty-content guidance, stale-library availability, read-only behavior, and pending-mutation hiding of actions. Interactions remain presentation-only with no repository writes, persistence, logging, or network access.
-- Non-goals: untitled-section entries, in-sheet search/filter or previews, auto-scrolling on sheet open, live-updating an open sheet, page navigation, zoom/layout controls, annotations, content editing/replace, import/export/share, AI, cloud sync, router/deep links, new dependencies, or domain/model/codec/repository/controller/platform/Kotlin changes.
+- Non-goals: untitled-section entries (later added by DOCUMENT-016; ADR-029), in-sheet search/filter or previews, auto-scrolling on sheet open, live-updating an open sheet, page navigation, zoom/layout controls, annotations, content editing/replace, import/export/share, AI, cloud sync, router/deep links, new dependencies, or domain/model/codec/repository/controller/platform/Kotlin changes.
 
 ## Rationale
 
@@ -39,7 +39,7 @@ Measuring existing section render boxes against the existing scroll position giv
 ## Consequences
 
 - The contents sheet now shows which listed titled section is nearest the top of the reading viewport when opened, including immediately after a contents jump or manual scroll.
-- Only titled visible sections are candidates, so untitled sections still render and are omitted from the contents list; if no titled sections exist, no contents action is shown and no current-section state is computed.
+- Only titled visible sections are candidates, so untitled sections are never marked current; at DOCUMENT-013 completion untitled sections were omitted from the contents list, and DOCUMENT-016 (ADR-029) later listed them with fallback labels while keeping current-section tracking titled-only. If no titled sections exist, no current-section state is computed and the app-bar title remains "Document", even though the contents sheet now lists untitled visible sections.
 - The current-section calculation runs on each scroll-controller notification and iterates titled sections using `RenderAbstractViewport.getOffsetToReveal`; this is proportional to titled-section count and relies on the existing non-virtualized `SingleChildScrollView` keeping section render objects alive. A future virtualized reader would need a different measurement approach.
 - A section that cannot be measured (for example during initial layout or an unmounted key) is skipped, with a fallback to the first titled section; no error or repository access is introduced.
 - Opening the sheet computes the selection once; the sheet does not update while open because the modal barrier prevents reading scroll, and there is no focus auto-scroll or new navigation route.
@@ -47,6 +47,7 @@ Measuring existing section render boxes against the existing scroll position giv
 - No new dependencies or platform code were added.
 - DOCUMENT-014 (ADR-027) later reused this tracked current-section state to show the current section title in the viewer app bar, keeping the contents highlight behavior unchanged.
 - DOCUMENT-015 (ADR-028) later extended the same scroll/layout refresh to also compute a viewer reading-progress value, without changing the contents highlight behavior.
+- DOCUMENT-016 (ADR-029) later listed untitled visible sections in the contents sheet with presentation-only fallback labels while keeping current-section candidates titled-only and the selection styling/semantics unchanged.
 
 ## Validation notes
 

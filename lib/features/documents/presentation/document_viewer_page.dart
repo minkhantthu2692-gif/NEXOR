@@ -381,6 +381,13 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     ];
   }
 
+  String? get _currentMatchParagraphId {
+    if (_currentMatchIndex < 0 || _currentMatchIndex >= _searchMatches.length) {
+      return null;
+    }
+    return _searchMatches[_currentMatchIndex];
+  }
+
   String get _searchStatusText {
     if (_searchQuery.isEmpty) {
       return 'Type to search this document';
@@ -493,6 +500,8 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
                     document: _document!,
                     sectionKeys: _sectionKeys,
                     paragraphKeys: _paragraphKeys,
+                    searchQuery: _searchQuery,
+                    currentMatchParagraphId: _currentMatchParagraphId,
                   ),
                 ),
               ],
@@ -604,11 +613,15 @@ class _ViewerContent extends StatelessWidget {
     required this.document,
     required this.sectionKeys,
     required this.paragraphKeys,
+    required this.searchQuery,
+    required this.currentMatchParagraphId,
   });
 
   final Document document;
   final Map<String, GlobalKey> sectionKeys;
   final Map<String, GlobalKey> paragraphKeys;
+  final String searchQuery;
+  final String? currentMatchParagraphId;
 
   @override
   Widget build(BuildContext context) {
@@ -684,6 +697,8 @@ class _ViewerContent extends StatelessWidget {
                     key: sectionKeys[sections[index].id],
                     section: sections[index],
                     paragraphKeys: paragraphKeys,
+                    searchQuery: searchQuery,
+                    currentMatchParagraphId: currentMatchParagraphId,
                   ),
                 ],
             ],
@@ -699,10 +714,14 @@ class _SectionView extends StatelessWidget {
     super.key,
     required this.section,
     required this.paragraphKeys,
+    required this.searchQuery,
+    required this.currentMatchParagraphId,
   });
 
   final DocumentSection section;
   final Map<String, GlobalKey> paragraphKeys;
+  final String searchQuery;
+  final String? currentMatchParagraphId;
 
   @override
   Widget build(BuildContext context) {
@@ -731,6 +750,9 @@ class _SectionView extends StatelessWidget {
           _ParagraphView(
             key: paragraphKeys[paragraphs[index].id],
             paragraph: paragraphs[index],
+            searchQuery: searchQuery,
+            isCurrentSearchMatch:
+                paragraphs[index].id == currentMatchParagraphId,
           ),
         ],
       ],
@@ -739,17 +761,64 @@ class _SectionView extends StatelessWidget {
 }
 
 class _ParagraphView extends StatelessWidget {
-  const _ParagraphView({super.key, required this.paragraph});
+  const _ParagraphView({
+    super.key,
+    required this.paragraph,
+    required this.searchQuery,
+    required this.isCurrentSearchMatch,
+  });
 
   final ParagraphBlock paragraph;
+  final String searchQuery;
+  final bool isCurrentSearchMatch;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Text(
-      _paragraphText(paragraph),
-      key: ValueKey<String>('document-viewer-paragraph-${paragraph.id}'),
-      style: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
+    final colorScheme = theme.colorScheme;
+    final text = _paragraphText(paragraph);
+    final paragraphKey = ValueKey<String>(
+      'document-viewer-paragraph-${paragraph.id}',
+    );
+    final matches = _findSearchMatchRanges(text, searchQuery);
+    final baseStyle = theme.textTheme.bodyLarge?.copyWith(height: 1.5);
+    if (matches.isEmpty) {
+      return Text(
+        text,
+        key: paragraphKey,
+        style: baseStyle,
+      );
+    }
+
+    final spans = <InlineSpan>[];
+    var cursor = 0;
+    for (final match in matches) {
+      if (match.start > cursor) {
+        spans.add(TextSpan(text: text.substring(cursor, match.start)));
+      }
+      spans.add(
+        TextSpan(
+          text: text.substring(match.start, match.end),
+          style: TextStyle(
+            backgroundColor: isCurrentSearchMatch
+                ? colorScheme.primaryContainer
+                : colorScheme.secondaryContainer,
+            color: isCurrentSearchMatch
+                ? colorScheme.onPrimaryContainer
+                : colorScheme.onSecondaryContainer,
+            fontWeight: isCurrentSearchMatch ? FontWeight.w600 : null,
+          ),
+        ),
+      );
+      cursor = match.end;
+    }
+    if (cursor < text.length) {
+      spans.add(TextSpan(text: text.substring(cursor)));
+    }
+
+    return Text.rich(
+      TextSpan(style: baseStyle, children: spans),
+      key: paragraphKey,
     );
   }
 }
@@ -969,6 +1038,49 @@ List<ParagraphBlock> _visibleParagraphs(List<DocumentSection> sections) {
 
 String _paragraphText(ParagraphBlock paragraph) {
   return paragraph.runs.map((run) => run.text).join();
+}
+
+List<_SearchMatchRange> _findSearchMatchRanges(String text, String query) {
+  final needle = query.toLowerCase();
+  if (needle.isEmpty || text.isEmpty || !text.toLowerCase().contains(needle)) {
+    return const <_SearchMatchRange>[];
+  }
+
+  final lowered = StringBuffer();
+  final origins = <int>[];
+  for (var index = 0; index < text.length; index++) {
+    final loweredUnit = text[index].toLowerCase();
+    lowered.write(loweredUnit);
+    for (var offset = 0; offset < loweredUnit.length; offset++) {
+      origins.add(index);
+    }
+  }
+
+  final haystack = lowered.toString();
+  final ranges = <_SearchMatchRange>[];
+  var start = 0;
+  while (start < haystack.length) {
+    final matchStart = haystack.indexOf(needle, start);
+    if (matchStart < 0) {
+      break;
+    }
+    final matchEnd = matchStart + needle.length;
+    ranges.add(
+      _SearchMatchRange(
+        start: origins[matchStart],
+        end: origins[matchEnd - 1] + 1,
+      ),
+    );
+    start = matchEnd;
+  }
+  return ranges;
+}
+
+class _SearchMatchRange {
+  const _SearchMatchRange({required this.start, required this.end});
+
+  final int start;
+  final int end;
 }
 
 List<DocumentSection> _titledSections(List<DocumentSection> sections) {

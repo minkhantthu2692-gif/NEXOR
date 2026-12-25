@@ -1,6 +1,6 @@
 # Handoff — DOCUMENT-010
 
-- Status: completed (uncommitted/unpushed; commit/push requires separate user authorization)
+- Status: completed; committed as `dd67a5b` and pushed to `origin/main` (`9bb7a6e..dd67a5b`) with explicit user authorization
 - Agent/tool: opencode
 - Date: 2026-12-25
 
@@ -47,7 +47,7 @@
 - Kept search available during stale-library refresh because it reads only the already-loaded document; kept it hidden during loading/error, pending mutations, and docs without paragraph text.
 - Kept clear separate from close: clear empties query/matches without scrolling and keeps panel open; close/reset/retry clears search and hides the panel.
 - Kept metadata, document title, section titles, and empty paragraphs out of search, and added no highlighting, occurrence-level counts, editing, replace, regex/fuzzy search, cross-document search, new dependencies, routing, persistence, permissions, or platform/Kotlin code.
-- Updated stale prior-task state from the newly authorized completed DOCUMENT-009 push (`9bb7a6e`) and recorded DOCUMENT-010 as uncommitted/unpushed.
+- Updated stale prior-task state from the newly authorized completed DOCUMENT-009 push (`9bb7a6e`) and recorded DOCUMENT-010 as complete but uncommitted/unpushed at handoff time.
 
 ## Validation actually run
 
@@ -68,13 +68,13 @@
 - The search panel sits above the existing non-virtualized `SingleChildScrollView`; all visible paragraphs remain built. Scrolls use per-paragraph `GlobalKey`s and `Scrollable.ensureVisible` `NexorMotion.fast`/`standard`.
 - No content editing, page navigation, match highlighting, zoom/layout controls, annotations, import/export/share, AI, cloud sync, router/deep links, database/index, or payload-size limits.
 - No Android device/emulator was attached; on-device behavior is unvalidated. Remote CI through `9bb7a6e` was not verified.
-- `DOCUMENT-010` changes remain uncommitted/unpushed pending separate user authorization.
+- After handoff, the user authorized "continue, commit and push": `DOCUMENT-010` was committed as `dd67a5b` (`feat: add in-document paragraph search (DOCUMENT-010)`) and pushed to `origin/main` (`9bb7a6e..dd67a5b`). Remote CI through `dd67a5b` was not verified.
 
 ## Documentation and state updated
 
 - Added `docs/decisions/ADR-023-in-document-paragraph-search.md`.
 - Updated `README.md`, `docs/ARCHITECTURE.md`, `docs/DESIGN_SYSTEM.md`, `docs/ROADMAP.md`, `docs/SECURITY.md`, and `docs/TECH_STACK.md` for paragraph search behavior, UI, security boundary, test counts, and status.
-- Updated all `agent-system/state/*` files: recorded DOCUMENT-009 push at `9bb7a6e`, DOCUMENT-010 complete but uncommitted/unpushed, 240 total tests (156 documents-related), APK result, search behavior/limitations, and suggested `DOCUMENT-011`.
+- Updated all `agent-system/state/*` files: recorded DOCUMENT-009 push at `9bb7a6e`, DOCUMENT-010 complete but uncommitted/unpushed at handoff time, 240 total tests (156 documents-related), APK result, search behavior/limitations, and suggested `DOCUMENT-011`. After the later authorized push, state records were updated to show `DOCUMENT-010` at `dd67a5b`.
 - Corrected `docs/decisions/ADR-022-titled-section-table-of-contents.md` and `agent-system/handoffs/DOCUMENT-009.md` to record the authorized `9bb7a6e` commit/push.
 
 ## Remaining work within this task

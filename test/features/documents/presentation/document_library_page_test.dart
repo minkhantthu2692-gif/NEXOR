@@ -311,6 +311,35 @@ Future<void> _closeSearch(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+List<TextSpan> _searchHighlightSpans(
+  WidgetTester tester,
+  String paragraphId,
+) {
+  final paragraph = tester.widget<Text>(
+    find.byKey(ValueKey<String>('document-viewer-paragraph-$paragraphId')),
+  );
+  final rootSpan = paragraph.textSpan;
+  if (rootSpan is! TextSpan) {
+    return const <TextSpan>[];
+  }
+  return <TextSpan>[
+    for (final span in rootSpan.children ?? const <InlineSpan>[])
+      if (span is TextSpan && span.style?.backgroundColor != null) span,
+  ];
+}
+
+void _expectCurrentSearchHighlight(TextSpan span, ColorScheme colorScheme) {
+  expect(span.style?.backgroundColor, colorScheme.primaryContainer);
+  expect(span.style?.color, colorScheme.onPrimaryContainer);
+  expect(span.style?.fontWeight, FontWeight.w600);
+}
+
+void _expectOtherSearchHighlight(TextSpan span, ColorScheme colorScheme) {
+  expect(span.style?.backgroundColor, colorScheme.secondaryContainer);
+  expect(span.style?.color, colorScheme.onSecondaryContainer);
+  expect(span.style?.fontWeight, isNull);
+}
+
 DocumentSection _longSection(String id, String title) {
   return DocumentSection(
     id: id,
@@ -1056,6 +1085,125 @@ void main() {
     expect(repository.deleteCalls, isEmpty);
   });
 
+  testWidgets(
+      'highlights matched text and moves current-match emphasis with navigation',
+      (tester) async {
+    final document = _document(
+      'doc-highlight',
+      title: 'Highlight Notes',
+      sections: <DocumentSection>[
+        DocumentSection(
+          id: 'sec-highlight',
+          blocks: <DocumentBlock>[
+            ParagraphBlock(
+              id: 'p-multi',
+              runs: <TextRun>[
+                TextRun(text: 'Needle at start, '),
+                TextRun(text: 'then NEEDLE again.'),
+              ],
+            ),
+            ParagraphBlock(
+              id: 'p-other',
+              runs: <TextRun>[TextRun(text: 'Another needle here.')],
+            ),
+          ],
+        ),
+      ],
+    );
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[document],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-highlight');
+    await _settle(tester);
+
+    expect(_searchHighlightSpans(tester, 'p-multi'), isEmpty);
+    expect(_searchHighlightSpans(tester, 'p-other'), isEmpty);
+
+    await _openSearch(tester);
+    await _enterSearch(tester, 'NeEdLe');
+    expect(find.text('1 of 2 matches'), findsOneWidget);
+
+    final colorScheme = Theme.of(
+      tester.element(find.byKey(DocumentViewerPage.contentKey)),
+    ).colorScheme;
+    var multiSpans = _searchHighlightSpans(tester, 'p-multi');
+    expect(
+      multiSpans.map((span) => span.text),
+      <String>['Needle', 'NEEDLE'],
+    );
+    for (final span in multiSpans) {
+      _expectCurrentSearchHighlight(span, colorScheme);
+    }
+    var otherSpans = _searchHighlightSpans(tester, 'p-other');
+    expect(otherSpans.map((span) => span.text), <String>['needle']);
+    for (final span in otherSpans) {
+      _expectOtherSearchHighlight(span, colorScheme);
+    }
+    expect(find.text('Needle at start, then NEEDLE again.'), findsOneWidget);
+    expect(find.text('Another needle here.'), findsOneWidget);
+
+    await _tapSearchNext(tester);
+    expect(find.text('2 of 2 matches'), findsOneWidget);
+    multiSpans = _searchHighlightSpans(tester, 'p-multi');
+    for (final span in multiSpans) {
+      _expectOtherSearchHighlight(span, colorScheme);
+    }
+    otherSpans = _searchHighlightSpans(tester, 'p-other');
+    for (final span in otherSpans) {
+      _expectCurrentSearchHighlight(span, colorScheme);
+    }
+
+    await _tapSearchNext(tester);
+    expect(find.text('1 of 2 matches'), findsOneWidget);
+    multiSpans = _searchHighlightSpans(tester, 'p-multi');
+    for (final span in multiSpans) {
+      _expectCurrentSearchHighlight(span, colorScheme);
+    }
+    otherSpans = _searchHighlightSpans(tester, 'p-other');
+    for (final span in otherSpans) {
+      _expectOtherSearchHighlight(span, colorScheme);
+    }
+
+    await _tapSearchPrevious(tester);
+    expect(find.text('2 of 2 matches'), findsOneWidget);
+    multiSpans = _searchHighlightSpans(tester, 'p-multi');
+    for (final span in multiSpans) {
+      _expectOtherSearchHighlight(span, colorScheme);
+    }
+    otherSpans = _searchHighlightSpans(tester, 'p-other');
+    for (final span in otherSpans) {
+      _expectCurrentSearchHighlight(span, colorScheme);
+    }
+
+    await _tapSearchClear(tester);
+    expect(find.text('Type to search this document'), findsOneWidget);
+    expect(_searchHighlightSpans(tester, 'p-multi'), isEmpty);
+    expect(_searchHighlightSpans(tester, 'p-other'), isEmpty);
+    expect(find.byKey(DocumentViewerPage.searchFieldKey), findsOneWidget);
+    expect(find.text('Needle at start, then NEEDLE again.'), findsOneWidget);
+
+    await _enterSearch(tester, 'ZEBRA');
+    expect(find.text('No matches'), findsOneWidget);
+    expect(_searchHighlightSpans(tester, 'p-multi'), isEmpty);
+    expect(_searchHighlightSpans(tester, 'p-other'), isEmpty);
+
+    await _enterSearch(tester, 'needle');
+    expect(_searchHighlightSpans(tester, 'p-multi'), isNotEmpty);
+    expect(_searchHighlightSpans(tester, 'p-other'), isNotEmpty);
+    await _closeSearch(tester);
+    expect(find.byKey(DocumentViewerPage.searchFieldKey), findsNothing);
+    expect(_searchHighlightSpans(tester, 'p-multi'), isEmpty);
+    expect(_searchHighlightSpans(tester, 'p-other'), isEmpty);
+    expect(repository.updateCalls, isEmpty);
+    expect(repository.deleteCalls, isEmpty);
+  });
+
   testWidgets('shows empty-query and no-match states without changing content',
       (
     tester,
@@ -1086,6 +1234,7 @@ void main() {
 
     await _enterSearch(tester, 'ZEBRA');
     expect(find.text('No matches'), findsOneWidget);
+    expect(_searchHighlightSpans(tester, 'block-doc-a'), isEmpty);
     expect(
       tester
           .widget<IconButton>(

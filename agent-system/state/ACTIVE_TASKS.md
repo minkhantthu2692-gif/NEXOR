@@ -1,3 +1,3 @@
 # Active Tasks
 
-None in progress. `APP-003` (app routing and deep links; ADR-031) is completed uncommitted in the working tree. Baseline commit on `origin/main` is `82940cf`. No further task is authorized.
+None in progress. `DOCUMENT-018` (viewer zoom and layout controls; ADR-032) is completed, committed as `560cbf7`, and pushed to `origin/main` with explicit user authorization (`d5e5c83..560cbf7`). No task is in progress; no next task is authorized.

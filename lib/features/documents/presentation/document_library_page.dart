@@ -24,11 +24,13 @@ class DocumentLibraryPage extends StatefulWidget {
     required this.controller,
     this.newDocumentFactory,
     this.documentRenamer,
+    this.onOpenDocument,
   });
 
   final DocumentLibraryController controller;
   final NewDocumentFactory? newDocumentFactory;
   final DocumentRenamer? documentRenamer;
+  final ValueChanged<Document>? onOpenDocument;
 
   static const Key loadingViewKey = Key('document-library-loading');
   static const Key emptyViewKey = Key('document-library-empty');
@@ -74,8 +76,13 @@ class _DocumentLibraryPageState extends State<DocumentLibraryPage> {
     unawaited(widget.controller.load());
   }
 
-  Future<void> _openDocument(Document document) {
-    return Navigator.of(context).push(
+  Future<void> _openDocument(Document document) async {
+    final onOpenDocument = widget.onOpenDocument;
+    if (onOpenDocument != null) {
+      onOpenDocument(document);
+      return;
+    }
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => DocumentViewerPage(
           controller: widget.controller,

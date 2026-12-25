@@ -1,5 +1,10 @@
 # Suggested Next Actions (Not Authorized)
 
-No tasks are currently authorized. `DOCUMENT-017` (bottom page navigation in the viewer; ADR-030) is completed, validated, documented, handed off, committed as `af3d0e3`, and pushed to `origin/main` with explicit user authorization (`2e62f0a..af3d0e3`). After `DOCUMENT-016` (untitled sections in the viewer’s contents sheet, ADR-029), the next task will be determined by explicit user instruction. The `DOCUMENT-016` documentation follow-up was committed as `ca815b4` and pushed to `origin/main` with explicit user authorization.
+No tasks are currently authorized. `APP-003` (app routing and deep links; ADR-031) is completed, validated, documented, and handed off as uncommitted work in the local working tree over baseline `82940cf`.
 
-This is a suggestion only. Remaining roadmap areas include deep links/router, zoom/layout controls, annotations, content editing, and import/export; none is authorized here. No agent may begin any further work without a separate explicit user instruction.
+Suggested next tasks (awaiting user authorization):
+1. `DOCUMENT-018` — Zoom/layout controls or annotations in the document viewer.
+2. `EDITOR-001` — Initial document content editor prototype.
+3. `STORAGE-004` — Document database adapter or SAF import/export.
+
+Do not begin any task without explicit user instruction.

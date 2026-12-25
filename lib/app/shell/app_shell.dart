@@ -1,13 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../design_system/design_system.dart';
 import '../../features/documents/application/document_library_controller.dart';
-import '../../features/documents/presentation/document_library_page.dart';
 import '../../features/settings/application/settings_controller.dart';
-import '../../features/settings/presentation/settings_page.dart';
-import 'placeholder_page.dart';
 
 enum AppDestination {
   home(
@@ -48,27 +46,27 @@ enum AppDestination {
   final IconData selectedIcon;
 }
 
-class AppShell extends StatefulWidget {
+class AppShell extends StatelessWidget {
   const AppShell({
     super.key,
+    required this.navigationShell,
     required this.settingsController,
     required this.documentLibraryController,
   });
 
+  final StatefulNavigationShell navigationShell;
   final SettingsController settingsController;
   final DocumentLibraryController documentLibraryController;
 
-  @override
-  State<AppShell> createState() => _AppShellState();
-}
-
-class _AppShellState extends State<AppShell> {
-  AppDestination _selectedDestination = AppDestination.home;
+  AppDestination get _selectedDestination {
+    return AppDestination.values[navigationShell.currentIndex];
+  }
 
   void _selectDestination(int index) {
-    setState(() {
-      _selectedDestination = AppDestination.values[index];
-    });
+    navigationShell.goBranch(
+      index,
+      initialLocation: index == navigationShell.currentIndex,
+    );
   }
 
   PreferredSizeWidget _buildAppBar() {
@@ -78,8 +76,7 @@ class _AppShellState extends State<AppShell> {
         if (_selectedDestination == AppDestination.home)
           IconButton(
             tooltip: 'Refresh documents',
-            onPressed: () =>
-                unawaited(widget.documentLibraryController.refresh()),
+            onPressed: () => unawaited(documentLibraryController.refresh()),
             icon: const Icon(Icons.refresh),
           ),
       ],
@@ -87,25 +84,7 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _buildBody() {
-    return IndexedStack(
-      index: _selectedDestination.index,
-      children: [
-        DocumentLibraryPage(
-          controller: widget.documentLibraryController,
-        ),
-        const PlaceholderPage(
-          icon: Icons.folder_outlined,
-          message: 'Projects will appear here once document features '
-              'are authorized and implemented.',
-        ),
-        const PlaceholderPage(
-          icon: Icons.document_scanner_outlined,
-          message: 'Document and QR scanning will be added in a later '
-              'authorized task.',
-        ),
-        SettingsPage(controller: widget.settingsController),
-      ],
-    );
+    return navigationShell;
   }
 
   Widget _buildCompactLayout() {

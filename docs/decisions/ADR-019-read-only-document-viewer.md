@@ -1,6 +1,6 @@
 # ADR-019: Read-only document viewer from the Home library
 
-- Status: Accepted (section/page navigation later added by ADR-022/ADR-029 and ADR-030)
+- Status: Accepted (section/page navigation later added by ADR-022/ADR-029 and ADR-030; APP-003/ADR-031 later routes the viewer at `/home/documents/:documentId` via `go_router` while keeping the standalone `MaterialPageRoute` fallback in `DocumentLibraryPage`)
 - Date: 2026-12-25
 - Related task: DOCUMENT-006
 

@@ -4,6 +4,8 @@
 - Date: 2026-12-24
 - Related task: APP-001
 
+> Extension (APP-003; ADR-031): the destination switch moved from local `AppShell` index state to `go_router` `StatefulShellRoute.indexedStack` with per-destination branches and deep links; `AppShell` now renders a `StatefulNavigationShell` while preserving the Material 3 navigation layouts described here.
+
 ## Decision
 
 - The application root lives in `lib/app/app.dart` as `NexorApp`, configuring `MaterialApp` with `NexorTheme.light()` / `NexorTheme.dark()`, `ThemeMode.system`, app title `NEXOR`, and `home: const AppShell()`.

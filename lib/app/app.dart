@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../design_system/design_system.dart';
 import '../features/documents/application/document_library_controller.dart';
@@ -8,17 +9,19 @@ import '../features/documents/domain/document_repository.dart';
 import '../features/settings/application/settings_controller.dart';
 import '../features/settings/domain/app_settings.dart';
 import '../features/settings/domain/settings_repository.dart';
-import 'shell/app_shell.dart';
+import 'routing/app_router.dart';
 
 class NexorApp extends StatefulWidget {
   const NexorApp({
     super.key,
     required this.settingsRepository,
     required this.documentRepository,
+    this.initialLocation,
   });
 
   final SettingsRepository settingsRepository;
   final DocumentRepository documentRepository;
+  final String? initialLocation;
 
   @override
   State<NexorApp> createState() => _NexorAppState();
@@ -27,6 +30,7 @@ class NexorApp extends StatefulWidget {
 class _NexorAppState extends State<NexorApp> {
   late final SettingsController _settingsController;
   late final DocumentLibraryController _documentLibraryController;
+  late final GoRouter _router;
 
   @override
   void initState() {
@@ -35,6 +39,11 @@ class _NexorAppState extends State<NexorApp> {
       ..addListener(_onSettingsChanged);
     _documentLibraryController = DocumentLibraryController(
       widget.documentRepository,
+    );
+    _router = createNexorRouter(
+      settingsController: _settingsController,
+      documentLibraryController: _documentLibraryController,
+      initialLocation: widget.initialLocation,
     );
     unawaited(_settingsController.load());
     unawaited(_documentLibraryController.load());
@@ -48,6 +57,7 @@ class _NexorAppState extends State<NexorApp> {
 
   @override
   void dispose() {
+    _router.dispose();
     _settingsController
       ..removeListener(_onSettingsChanged)
       ..dispose();
@@ -65,16 +75,13 @@ class _NexorAppState extends State<NexorApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return MaterialApp.router(
       title: 'NEXOR',
       debugShowCheckedModeBanner: false,
       theme: NexorTheme.light(),
       darkTheme: NexorTheme.dark(),
       themeMode: _themeModeFor(_settingsController.settings.themeMode),
-      home: AppShell(
-        settingsController: _settingsController,
-        documentLibraryController: _documentLibraryController,
-      ),
+      routerConfig: _router,
     );
   }
 }

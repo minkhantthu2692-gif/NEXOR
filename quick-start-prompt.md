@@ -4,18 +4,18 @@
 ```powershell
 git clone https://github.com/minkhantthu2692-gif/NEXOR.git
 cd NEXOR
-git checkout main          # → origin/main is at af3d0e3 (DOCUMENT‑017 pushed)
+git checkout main          # → origin/main after APP-003 push
 ```
 2️⃣ Install deps & run quality gates
 ```powershell
 flutter pub get
 dart format --output=none --set-exit-if-changed .
 flutter analyze               # → “No issues found!”
-flutter test -r compact       # → 251 tests pass (41 page widget tests)
+flutter test -r compact       # → 259 tests pass (8 routing unit/widget tests)
 ```
 3️⃣ Verify the task state
 ```powershell
-# Read the four mandatory state files (OpenCode expects them)
+# Read the mandatory state files
 cat agent-system\BOOTSTRAP.md
 cat agent-system\WORKFLOW.md
 cat agent-system\state\PROJECT_STATE.md
@@ -26,12 +26,12 @@ cat agent-system\state\BLOCKERS.md
 cat agent-system\state\NEXT_ACTIONS.md
 ```
 You should see:
-- PROJECT_STATE.md – 251 tests, 167 docs‑related, head at af3d0e3 (DOCUMENT‑017 committed & pushed).
-- CURRENT_TASK.md – last completed task = DOCUMENT‑017; no task in progress.
+- PROJECT_STATE.md – 259 tests (APP-003 app routing and deep links committed & pushed).
+- CURRENT_TASK.md – last completed task = APP-003; no task in progress.
 - NEXT_ACTIONS.md – “No tasks are currently authorized.”
 
 4️⃣ (Optional) Start a new explicit task
-If you want to begin another feature (e.g. a newly authorized DOCUMENT‑018):
+If you want to begin another feature (e.g. a newly authorized DOCUMENT-018):
 1. Edit agent-system\state\CURRENT_TASK.md – set the new task_id and description.
 2. Edit agent-system\state\NEXT_ACTIONS.md – add a new numbered suggestion.
 3. Re‑run the three quality‑gate commands above to confirm the suite still passes.
@@ -49,8 +49,8 @@ git status --short
 flutter test -r compact
 ```
 6️⃣ Bottom line
-1. Clone / pull to main at af3d0e3 (DOCUMENT‑017 pushed).
+1. Clone / pull to main.
 2. Run flutter pub get → dart format → flutter analyze → flutter test.
 3. Read the eight state files (see list above).
-4. Either stop (per the one‑task‑at‑a‑time rule) or authorise a new task and continue.
+4. Either stop (per the one‑task‑at‑a‑time rule) or authorize a new task and continue.
 Save this markdown as quick-start-prompt.md and you’ll have a reproducible bootstrap for any fresh OpenCode installation or a different AI agent.

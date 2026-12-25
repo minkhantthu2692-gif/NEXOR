@@ -4,6 +4,8 @@
 - Date: 2026-12-24
 - Related task: APP-002
 
+> Extension (APP-003; ADR-031): both adaptive layouts now switch `StatefulNavigationShell` branches through the router; responsive detection, the 600px breakpoint, and shared navigation presentation are unchanged.
+
 ## Decision
 
 - Add the window-size token `NexorBreakpoints.compactMaxWidth = 600` with `isCompact(width)` (`width < 600`).

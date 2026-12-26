@@ -721,6 +721,50 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     );
   }
 
+  Future<void> _toggleRangeHighlight(
+    ParagraphBlock paragraph, {
+    required int start,
+    required int end,
+  }) async {
+    final document = _document;
+    final highlightRepository = widget.documentHighlightRepository;
+    if (document == null ||
+        highlightRepository == null ||
+        _status != _ViewerStatus.ready ||
+        _isSavingHighlight ||
+        _isRenaming ||
+        _isDeleting) {
+      return;
+    }
+
+    const editor = DocumentHighlightEditor();
+    final wasHighlighted = editor.containsRange(
+      _highlights,
+      paragraphId: paragraph.id,
+      start: start,
+      end: end,
+    );
+    final List<DocumentHighlight> updated;
+    try {
+      updated = editor.toggleRange(
+        _highlights,
+        paragraphId: paragraph.id,
+        start: start,
+        end: end,
+      );
+    } on DocumentException catch (error) {
+      _showMessage(_describeHighlightError(error));
+      return;
+    }
+    await _saveHighlights(
+      document,
+      updated,
+      successMessage: wasHighlighted
+          ? 'Selection highlight removed'
+          : 'Selection highlighted',
+    );
+  }
+
   Future<void> _openContents() async {
     final document = _document;
     if (document == null || _status != _ViewerStatus.ready) {
@@ -1437,6 +1481,16 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
                             null
                         ? null
                         : (paragraph) => unawaited(_toggleHighlight(paragraph)),
+                    onToggleRangeHighlight:
+                        widget.documentHighlightRepository == null
+                            ? null
+                            : (paragraph, start, end) => unawaited(
+                                  _toggleRangeHighlight(
+                                    paragraph,
+                                    start: start,
+                                    end: end,
+                                  ),
+                                ),
                     rangeHighlightsByParagraph: _rangeHighlightsByParagraph,
                   ),
                 ),
@@ -1588,6 +1642,7 @@ class _ViewerContent extends StatelessWidget {
     required this.highlightedParagraphIds,
     required this.highlightActionsEnabled,
     required this.onToggleHighlight,
+    required this.onToggleRangeHighlight,
     required this.rangeHighlightsByParagraph,
   });
 
@@ -1606,6 +1661,8 @@ class _ViewerContent extends StatelessWidget {
   final Set<String> highlightedParagraphIds;
   final bool highlightActionsEnabled;
   final ValueChanged<ParagraphBlock>? onToggleHighlight;
+  final void Function(ParagraphBlock paragraph, int start, int end)?
+      onToggleRangeHighlight;
   final Map<String, List<DocumentHighlight>> rangeHighlightsByParagraph;
 
   @override
@@ -1703,6 +1760,7 @@ class _ViewerContent extends StatelessWidget {
                       highlightedParagraphIds: highlightedParagraphIds,
                       highlightActionsEnabled: highlightActionsEnabled,
                       onToggleHighlight: onToggleHighlight,
+                      onToggleRangeHighlight: onToggleRangeHighlight,
                       rangeHighlightsByParagraph: rangeHighlightsByParagraph,
                     ),
                   ],
@@ -1729,6 +1787,7 @@ class _SectionView extends StatelessWidget {
     required this.highlightedParagraphIds,
     required this.highlightActionsEnabled,
     required this.onToggleHighlight,
+    required this.onToggleRangeHighlight,
     required this.rangeHighlightsByParagraph,
   });
 
@@ -1743,6 +1802,8 @@ class _SectionView extends StatelessWidget {
   final Set<String> highlightedParagraphIds;
   final bool highlightActionsEnabled;
   final ValueChanged<ParagraphBlock>? onToggleHighlight;
+  final void Function(ParagraphBlock paragraph, int start, int end)?
+      onToggleRangeHighlight;
   final Map<String, List<DocumentHighlight>> rangeHighlightsByParagraph;
 
   @override
@@ -1784,6 +1845,7 @@ class _SectionView extends StatelessWidget {
             highlighted: highlightedParagraphIds.contains(paragraphs[index].id),
             highlightActionsEnabled: highlightActionsEnabled,
             onToggleHighlight: onToggleHighlight,
+            onToggleRangeHighlight: onToggleRangeHighlight,
             rangeHighlights: rangeHighlightsByParagraph[paragraphs[index].id] ??
                 const <DocumentHighlight>[],
           ),
@@ -1806,6 +1868,7 @@ class _ParagraphView extends StatelessWidget {
     required this.highlighted,
     required this.highlightActionsEnabled,
     required this.onToggleHighlight,
+    required this.onToggleRangeHighlight,
     required this.rangeHighlights,
   });
 
@@ -1819,6 +1882,8 @@ class _ParagraphView extends StatelessWidget {
   final bool highlighted;
   final bool highlightActionsEnabled;
   final ValueChanged<ParagraphBlock>? onToggleHighlight;
+  final void Function(ParagraphBlock paragraph, int start, int end)?
+      onToggleRangeHighlight;
   final List<DocumentHighlight> rangeHighlights;
 
   @override
@@ -1962,6 +2027,20 @@ class _ParagraphView extends StatelessWidget {
     final onAddNote = this.onAddNote;
     final onEditNote = this.onEditNote;
     final onToggleHighlight = this.onToggleHighlight;
+    final onToggleRangeHighlight = this.onToggleRangeHighlight;
+    final selectableBody = onToggleRangeHighlight == null
+        ? body
+        : _ParagraphSelectionArea(
+            text: text,
+            rangeHighlights: rangeHighlights,
+            actionsEnabled: highlightActionsEnabled,
+            onToggleRange: (start, end) => onToggleRangeHighlight(
+              paragraph,
+              start,
+              end,
+            ),
+            child: body,
+          );
     final paragraphBody = highlighted
         ? Container(
             key: DocumentViewerPage.highlightContainerKey(paragraph.id),
@@ -1973,9 +2052,9 @@ class _ParagraphView extends StatelessWidget {
               color: colorScheme.tertiaryContainer,
               borderRadius: BorderRadius.circular(NexorRadii.small),
             ),
-            child: body,
+            child: selectableBody,
           )
-        : body;
+        : selectableBody;
     if (notes.isEmpty && onAddNote == null && onToggleHighlight == null) {
       return paragraphBody;
     }
@@ -2027,6 +2106,92 @@ class _ParagraphView extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _ParagraphSelectionArea extends StatefulWidget {
+  const _ParagraphSelectionArea({
+    required this.text,
+    required this.rangeHighlights,
+    required this.actionsEnabled,
+    required this.onToggleRange,
+    required this.child,
+  });
+
+  final String text;
+  final List<DocumentHighlight> rangeHighlights;
+  final bool actionsEnabled;
+  final void Function(int start, int end) onToggleRange;
+  final Widget child;
+
+  @override
+  State<_ParagraphSelectionArea> createState() =>
+      _ParagraphSelectionAreaState();
+}
+
+class _ParagraphSelectionAreaState extends State<_ParagraphSelectionArea> {
+  final SelectionListenerNotifier _selectionNotifier =
+      SelectionListenerNotifier();
+
+  @override
+  void dispose() {
+    _selectionNotifier.dispose();
+    super.dispose();
+  }
+
+  SelectedContentRange? _selectedHighlightRange() {
+    if (!_selectionNotifier.registered) {
+      return null;
+    }
+    final range = _selectionNotifier.selection.range;
+    if (range == null) {
+      return null;
+    }
+    return _normalizeHighlightSelection(widget.text, range);
+  }
+
+  Widget _buildContextMenu(
+    BuildContext context,
+    SelectableRegionState selectableRegionState,
+  ) {
+    final buttonItems = selectableRegionState.contextMenuButtonItems;
+    final range = _selectedHighlightRange();
+    if (widget.actionsEnabled && range != null) {
+      final isHighlighted = widget.rangeHighlights.any(
+        (highlight) =>
+            highlight.isRange &&
+            highlight.start == range.startOffset &&
+            highlight.end == range.endOffset,
+      );
+      buttonItems.insert(
+        0,
+        ContextMenuButtonItem(
+          label: isHighlighted
+              ? 'Remove selection highlight'
+              : 'Highlight selection',
+          onPressed: () {
+            selectableRegionState.hideToolbar();
+            selectableRegionState.clearSelection();
+            widget.onToggleRange(range.startOffset, range.endOffset);
+          },
+        ),
+      );
+    }
+    return AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: selectableRegionState.contextMenuAnchors,
+      buttonItems: buttonItems,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SelectionArea(
+      contextMenuBuilder: _buildContextMenu,
+      child: SelectionListener(
+        selectionNotifier: _selectionNotifier,
+        child: widget.child,
+      ),
     );
   }
 }
@@ -2603,6 +2768,31 @@ List<ParagraphBlock> _visibleParagraphs(List<DocumentSection> sections) {
 
 String _paragraphText(ParagraphBlock paragraph) {
   return paragraph.runs.map((run) => run.text).join();
+}
+
+SelectedContentRange? _normalizeHighlightSelection(
+  String text,
+  SelectedContentRange range,
+) {
+  final rawStart = range.startOffset;
+  final rawEnd = range.endOffset;
+  final lower = rawStart < rawEnd ? rawStart : rawEnd;
+  final upper = rawStart < rawEnd ? rawEnd : rawStart;
+  final start = lower < 0 ? 0 : (lower > text.length ? text.length : lower);
+  final end = upper < 0 ? 0 : (upper > text.length ? text.length : upper);
+  if (end <= start) {
+    return null;
+  }
+  final selected = text.substring(start, end);
+  final first = selected.indexOf(RegExp(r'\S'));
+  final last = selected.lastIndexOf(RegExp(r'\S'));
+  if (first < 0 || last < first) {
+    return null;
+  }
+  return SelectedContentRange(
+    startOffset: start + first,
+    endOffset: start + last + 1,
+  );
 }
 
 List<_SearchMatchRange> _findSearchMatchRanges(String text, String query) {

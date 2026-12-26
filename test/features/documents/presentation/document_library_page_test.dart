@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:universal_document_studio/design_system/design_system.dart';
 import 'package:universal_document_studio/features/documents/application/document_content_editor.dart';
@@ -615,6 +616,40 @@ List<TextSpan> _paragraphSpans(
     for (final span in rootSpan.children ?? const <InlineSpan>[])
       if (span is TextSpan) span,
   ];
+}
+
+Offset _paragraphCharacterCenter(
+  WidgetTester tester,
+  String paragraphId,
+  int offset,
+) {
+  final paragraph = tester.renderObject<RenderParagraph>(
+    find.descendant(
+      of: find.byKey(
+        ValueKey<String>('document-viewer-paragraph-$paragraphId'),
+      ),
+      matching: find.byType(RichText),
+    ),
+  );
+  final boxes = paragraph.getBoxesForSelection(
+    TextSelection(baseOffset: offset, extentOffset: offset + 1),
+  );
+  expect(boxes, isNotEmpty);
+  final box = boxes.first;
+  return paragraph.localToGlobal(
+    Offset((box.left + box.right) / 2, (box.top + box.bottom) / 2),
+  );
+}
+
+Future<void> _longPressParagraphCharacter(
+  WidgetTester tester,
+  String paragraphId,
+  int offset,
+) async {
+  await tester.longPressAt(
+    _paragraphCharacterCenter(tester, paragraphId, offset),
+  );
+  await tester.pumpAndSettle();
 }
 
 DocumentSection _longSection(String id, String title) {
@@ -4712,6 +4747,200 @@ void main() {
       findsNothing,
     );
     expect(find.byTooltip('Highlight match'), findsNothing);
+  });
+
+  testWidgets(
+      'highlights and removes a text selection highlight from the selection '
+      'toolbar', (tester) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document(
+          'doc-selection',
+          title: 'Selection Notes',
+          bodyRuns: <String>['Alpha beta gamma'],
+        ),
+      ],
+    );
+    final highlightRepository = _FakeDocumentHighlightRepository();
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentHighlightRepository: highlightRepository,
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-selection');
+    await _settle(tester);
+
+    await _longPressParagraphCharacter(tester, 'block-doc-selection', 7);
+
+    expect(find.text('Highlight selection'), findsOneWidget);
+    await tester.tap(find.text('Highlight selection'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Selection highlighted'), findsOneWidget);
+    expect(find.text('Highlight selection'), findsNothing);
+    expect(highlightRepository.writeCalls, hasLength(1));
+    final saved = highlightRepository.writeCalls.single.single;
+    expect(saved.paragraphId, 'block-doc-selection');
+    expect(saved.start, 6);
+    expect(saved.end, 10);
+    expect(saved.isRange, isTrue);
+    expect(repository.updateCalls, isEmpty);
+
+    final colorScheme = NexorTheme.light().colorScheme;
+    final spans = _paragraphSpans(tester, 'block-doc-selection');
+    final highlightedSpan = spans.singleWhere(
+      (span) => span.style?.backgroundColor != null,
+    );
+    expect(highlightedSpan.text, 'beta');
+    _expectSavedRangeHighlight(highlightedSpan, colorScheme);
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await _longPressParagraphCharacter(tester, 'block-doc-selection', 7);
+
+    expect(find.text('Remove selection highlight'), findsOneWidget);
+    await tester.tap(find.text('Remove selection highlight'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Selection highlight removed'), findsOneWidget);
+    expect(highlightRepository.writeCalls.last, isEmpty);
+    expect(highlightRepository.highlights['doc-selection'], isEmpty);
+    expect(
+      find.text('Alpha beta gamma'),
+      findsOneWidget,
+    );
+    expect(_paragraphSpans(tester, 'block-doc-selection'), isEmpty);
+    expect(repository.updateCalls, isEmpty);
+  });
+
+  testWidgets('trims surrounding whitespace from a selection highlight', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document(
+          'doc-selection',
+          title: 'Selection Notes',
+          bodyRuns: <String>['  Alpha beta  '],
+        ),
+      ],
+    );
+    final highlightRepository = _FakeDocumentHighlightRepository();
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentHighlightRepository: highlightRepository,
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-selection');
+    await _settle(tester);
+
+    await _longPressParagraphCharacter(tester, 'block-doc-selection', 9);
+    expect(find.text('Highlight selection'), findsOneWidget);
+    await tester.tap(find.text('Select all'));
+    await tester.pumpAndSettle();
+    expect(find.text('Highlight selection'), findsOneWidget);
+    await tester.tap(find.text('Highlight selection'));
+    await tester.pumpAndSettle();
+
+    final saved = highlightRepository.writeCalls.single.single;
+    expect(saved.paragraphId, 'block-doc-selection');
+    expect(saved.start, 2);
+    expect(saved.end, 12);
+    expect(saved.isRange, isTrue);
+    final highlightedSpan = _paragraphSpans(
+      tester,
+      'block-doc-selection',
+    ).singleWhere((span) => span.style?.backgroundColor != null);
+    expect(highlightedSpan.text, 'Alpha beta');
+    expect(repository.updateCalls, isEmpty);
+  });
+
+  testWidgets('shows a storage error when saving a selection highlight fails', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document(
+          'doc-selection',
+          title: 'Selection Notes',
+          bodyRuns: <String>['Alpha beta gamma'],
+        ),
+      ],
+    );
+    final highlightRepository = _FakeDocumentHighlightRepository()
+      ..writeError = const DocumentStorageException(
+        'save highlights',
+        documentId: 'doc-selection',
+      );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentHighlightRepository: highlightRepository,
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-selection');
+    await _settle(tester);
+
+    await _longPressParagraphCharacter(tester, 'block-doc-selection', 7);
+    await tester.tap(find.text('Highlight selection'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        "Couldn't save the highlight to local storage. Check storage and try "
+        'again.',
+      ),
+      findsOneWidget,
+    );
+    expect(highlightRepository.writeCalls, hasLength(1));
+    expect(highlightRepository.highlights['doc-selection'], isNull);
+    expect(_paragraphSpans(tester, 'block-doc-selection'), isEmpty);
+    expect(find.text('Alpha beta gamma'), findsOneWidget);
+  });
+
+  testWidgets('does not make paragraphs selectable without a highlight store', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document(
+          'doc-selection',
+          title: 'Selection Notes',
+          bodyRuns: <String>['Alpha beta gamma'],
+        ),
+      ],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-selection');
+    await _settle(tester);
+
+    expect(find.byType(SelectionArea), findsNothing);
+    await tester.longPressAt(
+      _paragraphCharacterCenter(tester, 'block-doc-selection', 7),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Highlight selection'), findsNothing);
+    expect(find.text('Remove selection highlight'), findsNothing);
   });
 
   group('document content editor (EDITOR-001)', () {

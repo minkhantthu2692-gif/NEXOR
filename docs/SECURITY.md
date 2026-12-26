@@ -10,4 +10,5 @@
 - Apply least-privilege Android permissions and prefer Storage Access Framework.
 - Backup archives must avoid leaking credentials; make inclusion/exclusion behavior explicit.
 - AI requests send user-selected content to the configured provider. Clearly disclose this at the point of use and require user action.
+- DOCUMENT-024 adds free text-selection range highlights in the viewer. Selection is limited to the existing per-paragraph text, normalized and clamped to the paragraph text length, and trimmed before saving; whitespace-only selections expose no highlight action. The action uses the existing app-private highlight repository path and typed non-secret error handling, adds no permissions or network access, and does not log document text or persist selection state outside the existing highlight file.
 - Do not send document content to AI automatically.

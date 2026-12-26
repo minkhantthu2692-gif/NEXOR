@@ -8,28 +8,30 @@ Copy the whole block below into a new agent session. It is safe to use as-is.
 Continue the NEXOR repository from its current state.
 
 Repository: https://github.com/minkhantthu2692-gif/NEXOR.git (branch main)
-Latest commit on origin/main: 069a592 (docs: record DOCUMENT-018 handoff and state)
-Feature commit: 560cbf7 (feat: add viewer zoom and layout controls (DOCUMENT-018; ADR-032))
+Latest feature commit on origin/main: 0431ca4 (feat: add paragraph notes in the viewer (DOCUMENT-019; ADR-033))
+Previous feature commit: 560cbf7 (feat: add viewer zoom and layout controls (DOCUMENT-018; ADR-032))
+The DOCUMENT-019 state/handoff follow-up commit is pushed to origin/main as well. The working tree should be clean.
 
 Before doing anything:
 1. Read AGENTS.md, then agent-system/BOOTSTRAP.md, agent-system/WORKFLOW.md, and agent-system/TASK_PROTOCOL.md.
 2. Read all files in agent-system/state/ (PROJECT_STATE.md, CURRENT_TASK.md, CURRENT_PHASE.md, ACTIVE_TASKS.md, BLOCKERS.md, NEXT_ACTIONS.md).
-3. Read agent-system/handoffs/DOCUMENT-018.md and docs/decisions/ADR-032-viewer-zoom-and-layout-controls.md.
+3. Read agent-system/handoffs/DOCUMENT-019.md and docs/decisions/ADR-033-paragraph-notes-in-the-viewer.md. Read the DOCUMENT-018 handoff and ADR-032 if needed for older context.
 4. Run git status --short --branch and git log --oneline -5 to confirm the code matches the state.
 
 Hard rules:
 - No task is currently authorized. Do not start any task on your own.
+- Do not commit or push unless the user explicitly authorizes it for the current task.
 - Implement ONE task only, and only after the user gives its task ID and a short description.
 - If the user has not given a task yet, ask for exactly one task ID and description, then stop.
-- Do not commit or push unless the user explicitly authorizes it for the current task.
 - Do not add dependencies without recorded approval in docs/TECH_STACK.md.
 - Use Material 3 only. Keep data local. No secrets in code, logs, tests, or git.
 - Do not claim a check passed unless you ran it and saw the result.
 
 Current state:
-- DOCUMENT-018 (viewer zoom/layout controls; ADR-032) is complete, committed, and pushed.
-- 263 tests pass. flutter analyze reports no issues. dart format reports no changes.
-- Last debug arm64 APK build passed (100,687,716 bytes). No on-device runtime validation yet.
+- DOCUMENT-019 (paragraph notes in the viewer; ADR-033) is complete, committed as 0431ca4, and pushed to origin/main.
+- DOCUMENT-018 (viewer zoom/layout controls; ADR-032) is complete, committed as 560cbf7, and pushed.
+- 298 tests pass. flutter analyze reports no issues. dart format reports no changes.
+- Last debug arm64 APK build passed (100,709,477 bytes). No on-device runtime validation yet.
 - No task is in progress. No task is authorized.
 
 When the user gives a task, do this:
@@ -41,7 +43,7 @@ When the user gives a task, do this:
 6. Run the quality gates and report the real results:
    dart format --output=none --set-exit-if-changed .
    flutter analyze
-   flutter test -r compact
+   flutter test -r compact   (currently 298 tests)
    flutter build apk --debug --target-platform android-arm64 (when UI or platform code changes)
 7. Update agent-system/state/*, write agent-system/handoffs/<TASK-ID>.md, and refresh quick-start-prompt.md.
 8. Commit and push only if the user explicitly authorized it for this task:
@@ -49,7 +51,7 @@ When the user gives a task, do this:
    Then verify with: git ls-remote origin refs/heads/main
 9. Report: task ID, scope, files changed, summary, validation commands and results, docs updated, known limits, remaining work, and the next suggested task. Then STOP and wait for the user.
 
-Suggested next tasks (not authorized): DOCUMENT-019 (annotations in the viewer), EDITOR-001 (first content editor prototype), STORAGE-004 (document database adapter or SAF import/export).
+Suggested next tasks (not authorized): DOCUMENT-020 (notes overview or richer annotations such as text-range highlights), EDITOR-001 (first content editor prototype), STORAGE-004 (document database adapter or SAF import/export).
 ````
 
 ## 1️⃣ Get the repo
@@ -57,7 +59,7 @@ Suggested next tasks (not authorized): DOCUMENT-019 (annotations in the viewer),
 ```powershell
 git clone https://github.com/minkhantthu2692-gif/NEXOR.git
 cd NEXOR
-git checkout main          # start from commit 069a592 (DOCUMENT-018 state docs pushed)
+git checkout main          # remote main has the DOCUMENT-019 feature commit 0431ca4
 ```
 
 ## 2️⃣ Install deps & run quality gates
@@ -66,7 +68,7 @@ git checkout main          # start from commit 069a592 (DOCUMENT-018 state docs 
 flutter pub get
 dart format --output=none --set-exit-if-changed .
 flutter analyze               # → "No issues found!"
-flutter test -r compact       # → 263 tests pass (4 new zoom/layout widget tests)
+flutter test -r compact       # → 298 tests pass (263 prior + 35 new note tests)
 ```
 
 ## 3️⃣ Verify the task state
@@ -85,18 +87,18 @@ cat agent-system\state\NEXT_ACTIONS.md
 
 You should see:
 
-- PROJECT_STATE.md – feature commit `560cbf7` on `origin/main`; `DOCUMENT-018` (viewer zoom/layout controls; ADR-032) completed; 263 tests.
-- CURRENT_TASK.md – last completed task = `DOCUMENT-018`; no task authorized.
-- NEXT_ACTIONS.md – "No tasks are currently authorized." (suggestions: `DOCUMENT-019`, `EDITOR-001`, `STORAGE-004`).
-- `agent-system/handoffs/DOCUMENT-018.md` – full handoff for the last task.
+- PROJECT_STATE.md – feature commit `0431ca4` on `origin/main`; `DOCUMENT-019` (paragraph notes; ADR-033) completed and pushed; 298 tests.
+- CURRENT_TASK.md – last completed task = `DOCUMENT-019`; no task authorized.
+- NEXT_ACTIONS.md – suggestions only: `DOCUMENT-020`, `EDITOR-001`, `STORAGE-004`.
+- `agent-system/handoffs/DOCUMENT-019.md` – full handoff for the last task.
 
 ## 4️⃣ (Optional) Start a new explicit task
 
 The user must authorize ONE task (ID + short description), for example:
 
 ```text
-Task ID: DOCUMENT-019
-Description: Add annotations or notes to the document viewer.
+Task ID: DOCUMENT-020
+Description: Add a notes overview that lists all paragraph notes in a document.
 ```
 
 Then follow `AGENTS.md` and `agent-system/WORKFLOW.md`:
@@ -126,7 +128,7 @@ flutter test -r compact
 
 ## 6️⃣ Bottom line
 
-1. Clone / pull to `main` (latest commit `069a592`; feature commit `560cbf7`).
-2. Run `flutter pub get` → `dart format` → `flutter analyze` → `flutter test`.
-3. Read the nine state files (see list above).
+1. Clone / pull to `main` (latest feature commit `0431ca4`).
+2. Run `flutter pub get` → `dart format` → `flutter analyze` → `flutter test` (298 tests).
+3. Read the state files (see list above) and `agent-system/handoffs/DOCUMENT-019.md`.
 4. Either stop (one-task-at-a-time rule) or get an explicit task authorization and continue.

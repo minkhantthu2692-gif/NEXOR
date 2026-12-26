@@ -1,6 +1,6 @@
 # Handoff — EDITOR-001
 
-- Status: implementation, tests, ADR-038, documentation, state updates, and handoff completed; NOT committed or pushed (awaiting user authorization for commit/push).
+- Status: implementation, tests, ADR-038, documentation, state updates, and handoff completed; committed as `aa4867f` and pushed to `origin/main` with explicit user authorization.
 - Agent/tool: Buffy (Freebuff)
 - Date: 2026-12-26
 
@@ -71,7 +71,7 @@
 
 ## Remaining work within this task
 
-- None for `EDITOR-001` implementation. Commit and push are pending user authorization.
+- None. `EDITOR-001` is committed as `aa4867f` and pushed to `origin/main` with explicit user authorization.
 
 ## Suggested next task (not authorized)
 

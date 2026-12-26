@@ -5,13 +5,17 @@ import 'package:flutter/rendering.dart';
 
 import '../../../design_system/design_system.dart';
 import '../application/document_library_controller.dart';
+import '../application/document_note_editor.dart';
 import '../application/document_renamer.dart';
 import '../domain/document.dart';
 import '../domain/document_block.dart';
 import '../domain/document_exceptions.dart';
+import '../domain/document_note.dart';
+import '../domain/document_note_repository.dart';
 import '../domain/document_page.dart';
 import '../domain/document_section.dart';
 import 'delete_document_dialog.dart';
+import 'document_note_dialog.dart';
 import 'document_source_display.dart';
 import 'rename_document_dialog.dart';
 
@@ -25,11 +29,20 @@ class DocumentViewerPage extends StatefulWidget {
     required this.controller,
     required this.documentId,
     this.documentRenamer,
+    this.documentNoteRepository,
+    this.documentNoteEditor,
   });
 
   final DocumentLibraryController controller;
   final String documentId;
   final DocumentRenamer? documentRenamer;
+  final DocumentNoteRepository? documentNoteRepository;
+  final DocumentNoteEditor? documentNoteEditor;
+
+  static Key noteButtonKey(String paragraphId) =>
+      ValueKey<String>('document-viewer-note-button-$paragraphId');
+  static Key noteCardKey(String paragraphId) =>
+      ValueKey<String>('document-viewer-note-$paragraphId');
 
   static const Key loadingViewKey = Key('document-viewer-loading');
   static const Key errorViewKey = Key('document-viewer-error');
@@ -85,6 +98,9 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
   int _deleteToken = 0;
   bool _isRenaming = false;
   bool _isDeleting = false;
+  bool _isSavingNote = false;
+  Map<String, DocumentNote> _notes = <String, DocumentNote>{};
+  int _noteToken = 0;
   final Map<String, GlobalKey> _sectionKeys = <String, GlobalKey>{};
   final Map<String, GlobalKey> _paragraphKeys = <String, GlobalKey>{};
   final ScrollController _scrollController = ScrollController();
@@ -121,8 +137,11 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
         oldWidget.documentId != widget.documentId) {
       _renameToken++;
       _deleteToken++;
+      _noteToken++;
       _isRenaming = false;
       _isDeleting = false;
+      _isSavingNote = false;
+      _notes = <String, DocumentNote>{};
       _searchController.clear();
       _searchFocusNode.unfocus();
       _isSearchOpen = false;
@@ -148,6 +167,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     _loadToken++;
     _renameToken++;
     _deleteToken++;
+    _noteToken++;
     _scrollController
       ..removeListener(_refreshScrollState)
       ..dispose();
@@ -193,14 +213,45 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _refreshScrollState();
       });
+      if (widget.documentNoteRepository != null) {
+        await _loadNotes(document.id, token);
+      }
     }
+  }
+
+  Future<void> _loadNotes(String documentId, int loadToken) async {
+    final repository = widget.documentNoteRepository;
+    if (repository == null) {
+      return;
+    }
+    final List<DocumentNote> stored;
+    try {
+      stored = await repository.read(documentId);
+    } on Object {
+      if (!mounted || loadToken != _loadToken) {
+        return;
+      }
+      _showMessage("Couldn't load notes for this document.");
+      return;
+    }
+    if (!mounted || loadToken != _loadToken || _document?.id != documentId) {
+      return;
+    }
+    setState(() {
+      _notes = <String, DocumentNote>{
+        for (final note in stored) note.paragraphId: note,
+      };
+    });
   }
 
   void _retry() {
     _searchController.clear();
     _searchFocusNode.unfocus();
+    _noteToken++;
     setState(() {
       _isSearchOpen = false;
+      _isSavingNote = false;
+      _notes = <String, DocumentNote>{};
       _searchQuery = '';
       _searchOccurrences = const <_SearchOccurrence>[];
       _currentMatchIndex = -1;
@@ -302,13 +353,98 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     }
     setState(() => _isDeleting = false);
     if (deleted) {
+      final noteRepository = widget.documentNoteRepository;
       Navigator.of(context).pop();
       messenger?.showSnackBar(
         SnackBar(content: Text('Deleted "${document.metadata.title}"')),
       );
+      if (noteRepository != null) {
+        try {
+          await noteRepository.delete(document.id);
+        } on Object {
+          messenger?.showSnackBar(
+            const SnackBar(
+              content: Text(
+                "Couldn't remove notes for the deleted document from local "
+                'storage.',
+              ),
+            ),
+          );
+        }
+      }
     } else {
       _showMessage(_describeDeleteError(widget.controller.operationError));
     }
+  }
+
+  Future<void> _editNote(ParagraphBlock paragraph) async {
+    final document = _document;
+    final noteRepository = widget.documentNoteRepository;
+    if (document == null ||
+        noteRepository == null ||
+        _status != _ViewerStatus.ready ||
+        _isSavingNote ||
+        _isRenaming ||
+        _isDeleting) {
+      return;
+    }
+
+    final existing = _notes[paragraph.id];
+    final result = await showDocumentNoteDialog(
+      context,
+      initialText: existing?.text ?? '',
+      hasNote: existing != null,
+    );
+    if (!mounted || result == null) {
+      return;
+    }
+
+    final editor = widget.documentNoteEditor ?? DocumentNoteEditor();
+    final current = _notes.values.toList(growable: false);
+    final List<DocumentNote> updated;
+    try {
+      updated = switch (result) {
+        SaveDocumentNoteResult(:final text) => editor.save(
+            current,
+            paragraphId: paragraph.id,
+            text: text,
+          ),
+        DeleteDocumentNoteResult() => editor.remove(
+            current,
+            paragraphId: paragraph.id,
+          ),
+      };
+    } on DocumentException catch (error) {
+      _showMessage(_describeNoteError(error));
+      return;
+    }
+
+    final token = ++_noteToken;
+    setState(() => _isSavingNote = true);
+    try {
+      await noteRepository.write(document.id, updated);
+    } on Object catch (error) {
+      if (!mounted || token != _noteToken) {
+        return;
+      }
+      setState(() => _isSavingNote = false);
+      _showMessage(
+        _describeNoteError(error is DocumentException ? error : null),
+      );
+      return;
+    }
+    if (!mounted || token != _noteToken) {
+      return;
+    }
+    setState(() {
+      _isSavingNote = false;
+      _notes = <String, DocumentNote>{
+        for (final note in updated) note.paragraphId: note,
+      };
+    });
+    _showMessage(
+      result is DeleteDocumentNoteResult ? 'Note removed' : 'Note saved',
+    );
   }
 
   Future<void> _openContents() async {
@@ -950,6 +1086,12 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
                     currentSearchOccurrence: _currentSearchOccurrence,
                     zoom: _zoom,
                     columnKey: _contentColumnKey,
+                    notes: _notes,
+                    noteActionsEnabled:
+                        widget.documentNoteRepository != null && !_isSavingNote,
+                    onEditNote: widget.documentNoteRepository == null
+                        ? null
+                        : (paragraph) => unawaited(_editNote(paragraph)),
                   ),
                 ),
                 if (pageTargets.length > 1)
@@ -1093,6 +1235,9 @@ class _ViewerContent extends StatelessWidget {
     required this.currentSearchOccurrence,
     required this.zoom,
     required this.columnKey,
+    required this.notes,
+    required this.noteActionsEnabled,
+    required this.onEditNote,
   });
 
   final Document document;
@@ -1103,6 +1248,9 @@ class _ViewerContent extends StatelessWidget {
   final _SearchOccurrence? currentSearchOccurrence;
   final double zoom;
   final GlobalKey columnKey;
+  final Map<String, DocumentNote> notes;
+  final bool noteActionsEnabled;
+  final ValueChanged<ParagraphBlock>? onEditNote;
 
   @override
   Widget build(BuildContext context) {
@@ -1188,6 +1336,9 @@ class _ViewerContent extends StatelessWidget {
                       paragraphKeys: paragraphKeys,
                       searchQuery: searchQuery,
                       currentSearchOccurrence: currentSearchOccurrence,
+                      notes: notes,
+                      noteActionsEnabled: noteActionsEnabled,
+                      onEditNote: onEditNote,
                     ),
                   ],
               ],
@@ -1206,12 +1357,18 @@ class _SectionView extends StatelessWidget {
     required this.paragraphKeys,
     required this.searchQuery,
     required this.currentSearchOccurrence,
+    required this.notes,
+    required this.noteActionsEnabled,
+    required this.onEditNote,
   });
 
   final DocumentSection section;
   final Map<String, GlobalKey> paragraphKeys;
   final String searchQuery;
   final _SearchOccurrence? currentSearchOccurrence;
+  final Map<String, DocumentNote> notes;
+  final bool noteActionsEnabled;
+  final ValueChanged<ParagraphBlock>? onEditNote;
 
   @override
   Widget build(BuildContext context) {
@@ -1245,6 +1402,9 @@ class _SectionView extends StatelessWidget {
                 currentSearchOccurrence?.paragraphId == paragraphs[index].id
                     ? currentSearchOccurrence?.rangeIndex
                     : null,
+            note: notes[paragraphs[index].id],
+            noteActionsEnabled: noteActionsEnabled,
+            onEditNote: onEditNote,
           ),
         ],
       ],
@@ -1258,11 +1418,17 @@ class _ParagraphView extends StatelessWidget {
     required this.paragraph,
     required this.searchQuery,
     required this.currentMatchRangeIndex,
+    required this.note,
+    required this.noteActionsEnabled,
+    required this.onEditNote,
   });
 
   final ParagraphBlock paragraph;
   final String searchQuery;
   final int? currentMatchRangeIndex;
+  final DocumentNote? note;
+  final bool noteActionsEnabled;
+  final ValueChanged<ParagraphBlock>? onEditNote;
 
   @override
   Widget build(BuildContext context) {
@@ -1274,45 +1440,132 @@ class _ParagraphView extends StatelessWidget {
     );
     final matches = _findSearchMatchRanges(text, searchQuery);
     final baseStyle = theme.textTheme.bodyLarge?.copyWith(height: 1.5);
+    final Widget body;
     if (matches.isEmpty) {
-      return Text(
+      body = Text(
         text,
         key: paragraphKey,
         style: baseStyle,
       );
-    }
-
-    final spans = <InlineSpan>[];
-    var cursor = 0;
-    for (var index = 0; index < matches.length; index++) {
-      final match = matches[index];
-      final isCurrent = index == currentMatchRangeIndex;
-      if (match.start > cursor) {
-        spans.add(TextSpan(text: text.substring(cursor, match.start)));
-      }
-      spans.add(
-        TextSpan(
-          text: text.substring(match.start, match.end),
-          style: TextStyle(
-            backgroundColor: isCurrent
-                ? colorScheme.primaryContainer
-                : colorScheme.secondaryContainer,
-            color: isCurrent
-                ? colorScheme.onPrimaryContainer
-                : colorScheme.onSecondaryContainer,
-            fontWeight: isCurrent ? FontWeight.w600 : null,
+    } else {
+      final spans = <InlineSpan>[];
+      var cursor = 0;
+      for (var index = 0; index < matches.length; index++) {
+        final match = matches[index];
+        final isCurrent = index == currentMatchRangeIndex;
+        if (match.start > cursor) {
+          spans.add(TextSpan(text: text.substring(cursor, match.start)));
+        }
+        spans.add(
+          TextSpan(
+            text: text.substring(match.start, match.end),
+            style: TextStyle(
+              backgroundColor: isCurrent
+                  ? colorScheme.primaryContainer
+                  : colorScheme.secondaryContainer,
+              color: isCurrent
+                  ? colorScheme.onPrimaryContainer
+                  : colorScheme.onSecondaryContainer,
+              fontWeight: isCurrent ? FontWeight.w600 : null,
+            ),
           ),
-        ),
+        );
+        cursor = match.end;
+      }
+      if (cursor < text.length) {
+        spans.add(TextSpan(text: text.substring(cursor)));
+      }
+      body = Text.rich(
+        TextSpan(style: baseStyle, children: spans),
+        key: paragraphKey,
       );
-      cursor = match.end;
-    }
-    if (cursor < text.length) {
-      spans.add(TextSpan(text: text.substring(cursor)));
     }
 
-    return Text.rich(
-      TextSpan(style: baseStyle, children: spans),
-      key: paragraphKey,
+    final note = this.note;
+    final onEditNote = this.onEditNote;
+    if (note == null && onEditNote == null) {
+      return body;
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        body,
+        if (note != null) ...<Widget>[
+          const SizedBox(height: NexorSpacing.sm),
+          _ParagraphNoteCard(paragraphId: paragraph.id, note: note),
+        ],
+        if (onEditNote != null)
+          Align(
+            alignment: Alignment.centerRight,
+            child: IconButton(
+              key: DocumentViewerPage.noteButtonKey(paragraph.id),
+              tooltip: note == null ? 'Add note' : 'Edit note',
+              onPressed:
+                  noteActionsEnabled ? () => onEditNote(paragraph) : null,
+              visualDensity: VisualDensity.compact,
+              iconSize: 20,
+              icon: Icon(
+                note == null
+                    ? Icons.note_add_outlined
+                    : Icons.sticky_note_2_outlined,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _ParagraphNoteCard extends StatelessWidget {
+  const _ParagraphNoteCard({required this.paragraphId, required this.note});
+
+  final String paragraphId;
+  final DocumentNote note;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    return Card(
+      key: DocumentViewerPage.noteCardKey(paragraphId),
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      color: colorScheme.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(NexorSpacing.md),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.sticky_note_2_outlined,
+              size: 18,
+              color: colorScheme.onTertiaryContainer,
+            ),
+            const SizedBox(width: NexorSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Note',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colorScheme.onTertiaryContainer,
+                    ),
+                  ),
+                  const SizedBox(height: NexorSpacing.xxs),
+                  Text(
+                    note.text,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onTertiaryContainer,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1818,5 +2071,15 @@ String _describeDeleteError(DocumentException? error) {
       "Couldn't delete the document. Please try again.",
     _ => "Couldn't delete the document. Wait for the library to update and "
         'try again.',
+  };
+}
+
+String _describeNoteError(DocumentException? error) {
+  return switch (error) {
+    DocumentStorageException() =>
+      "Couldn't save the note to local storage. Check storage and try again.",
+    InvalidDocumentException() =>
+      "Couldn't save the note because its text is invalid.",
+    _ => "Couldn't save the note. Please try again.",
   };
 }

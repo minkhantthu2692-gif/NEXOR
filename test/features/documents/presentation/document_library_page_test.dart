@@ -11,6 +11,8 @@ import 'package:universal_document_studio/features/documents/domain/document.dar
 import 'package:universal_document_studio/features/documents/domain/document_block.dart';
 import 'package:universal_document_studio/features/documents/domain/document_exceptions.dart';
 import 'package:universal_document_studio/features/documents/domain/document_metadata.dart';
+import 'package:universal_document_studio/features/documents/domain/document_note.dart';
+import 'package:universal_document_studio/features/documents/domain/document_note_repository.dart';
 import 'package:universal_document_studio/features/documents/domain/document_page.dart';
 import 'package:universal_document_studio/features/documents/domain/document_provenance.dart';
 import 'package:universal_document_studio/features/documents/domain/document_repository.dart';
@@ -18,6 +20,7 @@ import 'package:universal_document_studio/features/documents/domain/document_sec
 import 'package:universal_document_studio/features/documents/domain/text_run.dart';
 import 'package:universal_document_studio/features/documents/presentation/delete_document_dialog.dart';
 import 'package:universal_document_studio/features/documents/presentation/document_library_page.dart';
+import 'package:universal_document_studio/features/documents/presentation/document_note_dialog.dart';
 import 'package:universal_document_studio/features/documents/presentation/document_viewer_page.dart';
 import 'package:universal_document_studio/features/documents/presentation/new_document_dialog.dart';
 import 'package:universal_document_studio/features/documents/presentation/rename_document_dialog.dart';
@@ -135,6 +138,56 @@ final class _FakeDocumentRepository implements DocumentRepository {
   }
 }
 
+final class _FakeDocumentNoteRepository implements DocumentNoteRepository {
+  _FakeDocumentNoteRepository({
+    Map<String, List<DocumentNote>> notes =
+        const <String, List<DocumentNote>>{},
+  }) : notes = <String, List<DocumentNote>>{
+          for (final entry in notes.entries)
+            entry.key: List<DocumentNote>.of(entry.value),
+        };
+
+  final Map<String, List<DocumentNote>> notes;
+  final List<String> readCalls = <String>[];
+  final List<String> writeDocumentIds = <String>[];
+  final List<List<DocumentNote>> writeCalls = <List<DocumentNote>>[];
+  final List<String> deleteCalls = <String>[];
+  Object? readError;
+  Object? writeError;
+  Object? deleteError;
+
+  @override
+  Future<List<DocumentNote>> read(String documentId) async {
+    readCalls.add(documentId);
+    final error = readError;
+    if (error != null) {
+      throw error;
+    }
+    return List<DocumentNote>.of(notes[documentId] ?? const <DocumentNote>[]);
+  }
+
+  @override
+  Future<void> write(String documentId, List<DocumentNote> notes) async {
+    writeDocumentIds.add(documentId);
+    writeCalls.add(List<DocumentNote>.of(notes));
+    final error = writeError;
+    if (error != null) {
+      throw error;
+    }
+    this.notes[documentId] = List<DocumentNote>.of(notes);
+  }
+
+  @override
+  Future<void> delete(String documentId) async {
+    deleteCalls.add(documentId);
+    final error = deleteError;
+    if (error != null) {
+      throw error;
+    }
+    notes.remove(documentId);
+  }
+}
+
 Document _document(
   String id, {
   required String title,
@@ -198,6 +251,7 @@ Future<void> _pumpLibrary(
   DocumentLibraryController controller, {
   NewDocumentFactory? newDocumentFactory,
   DocumentRenamer? documentRenamer,
+  DocumentNoteRepository? documentNoteRepository,
 }) async {
   tester.view.physicalSize = const Size(800, 1200);
   tester.view.devicePixelRatio = 1.0;
@@ -212,6 +266,7 @@ Future<void> _pumpLibrary(
           controller: controller,
           newDocumentFactory: newDocumentFactory,
           documentRenamer: documentRenamer,
+          documentNoteRepository: documentNoteRepository,
         ),
       ),
     ),
@@ -321,6 +376,39 @@ void _expectCurrentSectionTitle(
 
 Future<void> _openSearch(WidgetTester tester) async {
   await tester.tap(find.byKey(DocumentViewerPage.searchButtonKey));
+  await tester.pumpAndSettle();
+}
+
+final _noteCreatedAt = DateTime.utc(2026, 12, 26, 9);
+
+DocumentNote _note(
+  String paragraphId,
+  String text, {
+  DateTime? createdAt,
+  DateTime? updatedAt,
+}) {
+  return DocumentNote(
+    paragraphId: paragraphId,
+    text: text,
+    createdAt: createdAt ?? _noteCreatedAt,
+    updatedAt: updatedAt ?? _noteCreatedAt,
+  );
+}
+
+Future<void> _openNoteDialog(
+  WidgetTester tester,
+  String paragraphId,
+) async {
+  await tester.tap(find.byKey(DocumentViewerPage.noteButtonKey(paragraphId)));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _submitNote(WidgetTester tester, String text) async {
+  await tester.enterText(
+    find.byKey(DocumentNoteDialog.textFieldKey),
+    text,
+  );
+  await tester.tap(find.byKey(DocumentNoteDialog.saveButtonKey));
   await tester.pumpAndSettle();
 }
 
@@ -3369,5 +3457,289 @@ void main() {
           .onPressed,
       isNotNull,
     );
+  });
+
+  testWidgets(
+      'adds and edits a note on a paragraph without changing the document',
+      (tester) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[_document('doc-notes', title: 'Annotated Notes')],
+    );
+    final noteRepository = _FakeDocumentNoteRepository();
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentNoteRepository: noteRepository,
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-notes');
+    await _settle(tester);
+
+    expect(noteRepository.readCalls, <String>['doc-notes']);
+    expect(find.byTooltip('Add note'), findsOneWidget);
+    expect(
+      find.byKey(DocumentViewerPage.noteCardKey('block-doc-notes')),
+      findsNothing,
+    );
+
+    await _openNoteDialog(tester, 'block-doc-notes');
+    expect(find.text('Add note'), findsWidgets);
+    expect(find.byKey(DocumentNoteDialog.deleteButtonKey), findsNothing);
+    await _submitNote(tester, '  Check this figure  ');
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(
+      find.byKey(DocumentViewerPage.noteCardKey('block-doc-notes')),
+      findsOneWidget,
+    );
+    expect(find.text('Check this figure'), findsOneWidget);
+    expect(find.text('Note'), findsOneWidget);
+    expect(find.text('Note saved'), findsOneWidget);
+    expect(find.byTooltip('Edit note'), findsOneWidget);
+    expect(noteRepository.writeDocumentIds, <String>['doc-notes']);
+    final created = noteRepository.writeCalls.single.single;
+    expect(created.paragraphId, 'block-doc-notes');
+    expect(created.text, 'Check this figure');
+    expect(created.createdAt.isUtc, isTrue);
+    expect(created.updatedAt, created.createdAt);
+    expect(repository.updateCalls, isEmpty);
+
+    await _openNoteDialog(tester, 'block-doc-notes');
+    expect(find.text('Edit note'), findsWidgets);
+    expect(find.byKey(DocumentNoteDialog.deleteButtonKey), findsOneWidget);
+    final field = tester.widget<EditableText>(
+      find.descendant(
+        of: find.byKey(DocumentNoteDialog.textFieldKey),
+        matching: find.byType(EditableText),
+      ),
+    );
+    expect(field.controller.text, 'Check this figure');
+    await _submitNote(tester, 'Revised note');
+
+    expect(find.text('Revised note'), findsOneWidget);
+    expect(find.text('Check this figure'), findsNothing);
+    final edited = noteRepository.writeCalls.last.single;
+    expect(edited.text, 'Revised note');
+    expect(edited.createdAt, created.createdAt);
+    expect(edited.updatedAt.isBefore(edited.createdAt), isFalse);
+    expect(repository.updateCalls, isEmpty);
+  });
+
+  testWidgets('rejects a blank note and keeps the document unchanged', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[_document('doc-notes', title: 'Annotated Notes')],
+    );
+    final noteRepository = _FakeDocumentNoteRepository();
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentNoteRepository: noteRepository,
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-notes');
+    await _settle(tester);
+
+    await _openNoteDialog(tester, 'block-doc-notes');
+    await _submitNote(tester, '   ');
+
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('Enter a note'), findsOneWidget);
+    expect(noteRepository.writeCalls, isEmpty);
+
+    await tester.tap(find.byKey(DocumentNoteDialog.cancelButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(
+      find.byKey(DocumentViewerPage.noteCardKey('block-doc-notes')),
+      findsNothing,
+    );
+    expect(noteRepository.writeCalls, isEmpty);
+  });
+
+  testWidgets('deletes a paragraph note from its edit dialog', (tester) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[_document('doc-notes', title: 'Annotated Notes')],
+    );
+    final noteRepository = _FakeDocumentNoteRepository(
+      notes: <String, List<DocumentNote>>{
+        'doc-notes': <DocumentNote>[
+          _note('block-doc-notes', 'Saved note'),
+        ],
+      },
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentNoteRepository: noteRepository,
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-notes');
+    await _settle(tester);
+
+    expect(find.text('Saved note'), findsOneWidget);
+    expect(find.byTooltip('Edit note'), findsOneWidget);
+
+    await _openNoteDialog(tester, 'block-doc-notes');
+    await tester.tap(find.byKey(DocumentNoteDialog.deleteButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Saved note'), findsNothing);
+    expect(
+      find.byKey(DocumentViewerPage.noteCardKey('block-doc-notes')),
+      findsNothing,
+    );
+    expect(find.byTooltip('Add note'), findsOneWidget);
+    expect(find.text('Note removed'), findsOneWidget);
+    expect(noteRepository.writeCalls.last, isEmpty);
+    expect(noteRepository.notes['doc-notes'], isEmpty);
+    expect(repository.updateCalls, isEmpty);
+  });
+
+  testWidgets('shows a storage error when saving a note fails', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[_document('doc-notes', title: 'Annotated Notes')],
+    );
+    final noteRepository = _FakeDocumentNoteRepository()
+      ..writeError = const DocumentStorageException(
+        'save notes',
+        documentId: 'doc-notes',
+      );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentNoteRepository: noteRepository,
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-notes');
+    await _settle(tester);
+
+    await _openNoteDialog(tester, 'block-doc-notes');
+    await _submitNote(tester, 'Will not be saved');
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(
+      find.text(
+        "Couldn't save the note to local storage. Check storage and try again.",
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(DocumentViewerPage.noteCardKey('block-doc-notes')),
+      findsNothing,
+    );
+    expect(find.text('Will not be saved'), findsNothing);
+    expect(find.byTooltip('Add note'), findsOneWidget);
+    expect(noteRepository.writeCalls, hasLength(1));
+    expect(noteRepository.notes['doc-notes'], isNull);
+  });
+
+  testWidgets('shows a note load error without failing the viewer', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[_document('doc-notes', title: 'Annotated Notes')],
+    );
+    final noteRepository = _FakeDocumentNoteRepository()
+      ..readError = const DocumentStorageException(
+        'read notes',
+        documentId: 'doc-notes',
+      );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentNoteRepository: noteRepository,
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-notes');
+    await _settle(tester);
+
+    expect(find.text('Body of doc-notes'), findsOneWidget);
+    expect(find.text("Couldn't load notes for this document."), findsOneWidget);
+    expect(find.byTooltip('Add note'), findsOneWidget);
+  });
+
+  testWidgets('hides note actions when no note repository is configured', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[_document('doc-notes', title: 'Annotated Notes')],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-notes');
+    await _settle(tester);
+
+    expect(find.text('Body of doc-notes'), findsOneWidget);
+    expect(
+      find.byKey(DocumentViewerPage.noteButtonKey('block-doc-notes')),
+      findsNothing,
+    );
+    expect(find.byTooltip('Add note'), findsNothing);
+  });
+
+  testWidgets('deletes saved notes when the document is deleted', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[_document('doc-notes', title: 'Annotated Notes')],
+    );
+    final noteRepository = _FakeDocumentNoteRepository(
+      notes: <String, List<DocumentNote>>{
+        'doc-notes': <DocumentNote>[
+          _note('block-doc-notes', 'Saved note'),
+        ],
+      },
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentNoteRepository: noteRepository,
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-notes');
+    await _settle(tester);
+
+    await _openDeleteDialog(tester);
+    await _confirmDelete(tester);
+
+    expect(noteRepository.deleteCalls, <String>['doc-notes']);
+    expect(noteRepository.notes, isEmpty);
+    expect(find.byType(DocumentViewerPage), findsNothing);
+    expect(find.text('Deleted "Annotated Notes"'), findsOneWidget);
+    expect(find.text('No documents yet'), findsOneWidget);
   });
 }

@@ -6,6 +6,7 @@ import 'package:universal_document_studio/app/app.dart';
 import 'package:universal_document_studio/core/storage/storage.dart';
 import 'package:universal_document_studio/core/storage/testing/in_memory_file_store.dart';
 import 'package:universal_document_studio/core/storage/testing/in_memory_key_value_store.dart';
+import 'package:universal_document_studio/features/documents/data/file_store_document_note_repository.dart';
 import 'package:universal_document_studio/features/documents/data/file_store_document_repository.dart';
 import 'package:universal_document_studio/features/documents/domain/document.dart';
 import 'package:universal_document_studio/features/documents/domain/document_block.dart';
@@ -15,6 +16,7 @@ import 'package:universal_document_studio/features/documents/domain/document_sec
 import 'package:universal_document_studio/features/documents/domain/text_run.dart';
 import 'package:universal_document_studio/features/documents/presentation/delete_document_dialog.dart';
 import 'package:universal_document_studio/features/documents/presentation/document_library_page.dart';
+import 'package:universal_document_studio/features/documents/presentation/document_note_dialog.dart';
 import 'package:universal_document_studio/features/documents/presentation/document_viewer_page.dart';
 import 'package:universal_document_studio/features/documents/presentation/new_document_dialog.dart';
 import 'package:universal_document_studio/features/documents/presentation/rename_document_dialog.dart';
@@ -68,12 +70,15 @@ StoragePath _documentPathForId(String id) {
 
 Future<void> _pumpApp(
   WidgetTester tester,
-  FileStoreDocumentRepository documentRepository,
-) async {
+  FileStoreDocumentRepository documentRepository, {
+  FileStoreDocumentNoteRepository? documentNoteRepository,
+}) async {
   await tester.pumpWidget(
     NexorApp(
       settingsRepository: KeyValueSettingsRepository(InMemoryKeyValueStore()),
       documentRepository: documentRepository,
+      documentNoteRepository: documentNoteRepository ??
+          FileStoreDocumentNoteRepository(InMemoryFileStore()),
     ),
   );
   await _settle(tester);
@@ -384,5 +389,51 @@ void main() {
     expect(created.pages, isEmpty);
     expect(created.sections, hasLength(1));
     expect(created.sections.single.blocks, isEmpty);
+  });
+
+  testWidgets('adds a paragraph note and loads it again from local storage', (
+    tester,
+  ) async {
+    final store = InMemoryFileStore();
+    final repository = FileStoreDocumentRepository(store);
+    final noteRepository = FileStoreDocumentNoteRepository(store);
+    final original = _document('doc-1', title: 'Field Notes');
+    await repository.create(original);
+    await _pumpApp(tester, repository, documentNoteRepository: noteRepository);
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('document-card-doc-1')),
+    );
+    await _settle(tester);
+
+    await tester.tap(
+      find.byKey(DocumentViewerPage.noteButtonKey('block-doc-1')),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(DocumentNoteDialog.textFieldKey),
+      '  Remember this  ',
+    );
+    await tester.tap(find.byKey(DocumentNoteDialog.saveButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Remember this'), findsOneWidget);
+    expect(find.text('Note saved'), findsOneWidget);
+    final saved = await FileStoreDocumentNoteRepository(store).read('doc-1');
+    expect(saved, hasLength(1));
+    expect(saved.single.paragraphId, 'block-doc-1');
+    expect(saved.single.text, 'Remember this');
+    expect(await FileStoreDocumentRepository(store).read('doc-1'), original);
+
+    await tester.tap(find.byType(BackButton));
+    await _settle(tester);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('document-card-doc-1')),
+    );
+    await _settle(tester);
+
+    expect(find.byType(DocumentViewerPage), findsOneWidget);
+    expect(find.text('Remember this'), findsOneWidget);
+    expect(find.byTooltip('Edit note'), findsOneWidget);
   });
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app/app.dart';
+import 'features/documents/data/file_store_document_note_repository.dart';
 import 'features/documents/data/file_store_document_repository.dart';
 import 'features/settings/data/key_value_settings_repository.dart';
 import 'platform/storage/file_system_file_store.dart';
@@ -14,6 +15,9 @@ void main() {
         SharedPreferencesKeyValueStore(),
       ),
       documentRepository: FileStoreDocumentRepository(
+        FileSystemFileStore(),
+      ),
+      documentNoteRepository: FileStoreDocumentNoteRepository(
         FileSystemFileStore(),
       ),
     ),

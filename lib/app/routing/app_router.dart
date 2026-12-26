@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../design_system/design_system.dart';
 import '../../features/documents/application/document_library_controller.dart';
+import '../../features/documents/domain/document_note_repository.dart';
 import '../../features/documents/presentation/document_library_page.dart';
 import '../../features/documents/presentation/document_viewer_page.dart';
 import '../../features/settings/application/settings_controller.dart';
@@ -14,6 +15,7 @@ import 'app_routes.dart';
 GoRouter createNexorRouter({
   required SettingsController settingsController,
   required DocumentLibraryController documentLibraryController,
+  required DocumentNoteRepository documentNoteRepository,
   String? initialLocation,
 }) {
   final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
@@ -40,6 +42,7 @@ GoRouter createNexorRouter({
                 builder: (context, state) {
                   return DocumentLibraryPage(
                     controller: documentLibraryController,
+                    documentNoteRepository: documentNoteRepository,
                     onOpenDocument: (document) {
                       context.push(AppRoutes.document(document.id));
                     },
@@ -53,6 +56,7 @@ GoRouter createNexorRouter({
                       return DocumentViewerPage(
                         controller: documentLibraryController,
                         documentId: state.pathParameters['documentId']!,
+                        documentNoteRepository: documentNoteRepository,
                       );
                     },
                   ),

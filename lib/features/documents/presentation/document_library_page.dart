@@ -8,6 +8,7 @@ import '../application/document_renamer.dart';
 import '../application/new_document_factory.dart';
 import '../domain/document.dart';
 import '../domain/document_exceptions.dart';
+import '../domain/document_note_repository.dart';
 import 'document_source_display.dart';
 import 'document_viewer_page.dart';
 import 'new_document_dialog.dart';
@@ -24,12 +25,14 @@ class DocumentLibraryPage extends StatefulWidget {
     required this.controller,
     this.newDocumentFactory,
     this.documentRenamer,
+    this.documentNoteRepository,
     this.onOpenDocument,
   });
 
   final DocumentLibraryController controller;
   final NewDocumentFactory? newDocumentFactory;
   final DocumentRenamer? documentRenamer;
+  final DocumentNoteRepository? documentNoteRepository;
   final ValueChanged<Document>? onOpenDocument;
 
   static const Key loadingViewKey = Key('document-library-loading');
@@ -88,6 +91,7 @@ class _DocumentLibraryPageState extends State<DocumentLibraryPage> {
           controller: widget.controller,
           documentId: document.id,
           documentRenamer: widget.documentRenamer,
+          documentNoteRepository: widget.documentNoteRepository,
         ),
       ),
     );

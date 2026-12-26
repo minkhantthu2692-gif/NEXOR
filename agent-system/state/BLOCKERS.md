@@ -7,3 +7,4 @@
 
 - User authorization is required before committing, pushing, or proceeding to any new task.
 - Free text-selection gesture highlights (creating ranges outside the search match action) are not authorized.
+- No on-device validation of editor save/load, alignment rendering, or paragraph text editing was performed (no emulator attached).

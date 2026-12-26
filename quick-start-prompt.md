@@ -32,7 +32,7 @@ Current state:
 - DOCUMENT-022 (whole-paragraph highlights in the viewer; ADR-036) is complete, committed as a287fcc, and pushed.
 - DOCUMENT-021 (multiple notes per paragraph; ADR-035) is complete, committed as d2d4384, and pushed.
 - DOCUMENT-020 (notes overview in the viewer; ADR-034) is complete, committed as 9b7f651, and pushed.
-- 353 tests pass (66 in document_library_page_test.dart). flutter analyze reports no issues. dart format reports no changes.
+- 373 tests pass (26 new EDITOR-001 tests added to the 353 prior). flutter analyze reports no issues. dart format reports no changes.
 - Last debug arm64 APK build passed (100,740,205 bytes). No on-device runtime validation yet.
 - No task is in progress. No task is authorized.
 
@@ -45,7 +45,7 @@ When the user gives a task, do this:
 6. Run the quality gates and report the real results:
    dart format --output=none --set-exit-if-changed .
    flutter analyze
-   flutter test -r compact   (currently 353 tests)
+   flutter test -r compact   (currently 373 tests)
    flutter build apk --debug --target-platform android-arm64 (when UI or platform code changes)
 7. Update agent-system/state/*, write agent-system/handoffs/<TASK-ID>.md, and refresh quick-start-prompt.md.
 8. Commit and push only if the user explicitly authorized it for this task:
@@ -53,7 +53,7 @@ When the user gives a task, do this:
    Then verify with: git ls-remote origin refs/heads/main
 9. Report: task ID, scope, files changed, summary, validation commands and results, docs updated, known limits, remaining work, and the next suggested task. Then STOP and wait for the user.
 
-Suggested next tasks (not authorized): EDITOR-001 (first content editor prototype), STORAGE-004 (document database adapter or SAF import/export), DOCUMENT-024 (free text-selection highlight gestures in the viewer).
+Suggested next tasks (not authorized): STORAGE-004 (document database adapter or SAF import/export), DOCUMENT-024 (free text-selection highlight gestures in the viewer).
 ````
 
 ## 1️⃣ Get the repo
@@ -70,7 +70,7 @@ git checkout main          # remote main has the DOCUMENT-023 feature commit 5c5
 flutter pub get
 dart format --output=none --set-exit-if-changed .
 flutter analyze               # → "No issues found!"
-flutter test -r compact       # → 353 tests pass
+flutter test -r compact       # → 373 tests pass
 ```
 
 ## 3️⃣ Verify the task state
@@ -88,7 +88,7 @@ cat agent-system\state\NEXT_ACTIONS.md
 
 You should see:
 
-- PROJECT_STATE.md – feature commit `5c5acd6` on `origin/main`; `DOCUMENT-023` (saved text-range highlights; ADR-037) completed and pushed; 353 tests.
+- PROJECT_STATE.md – feature commit `5c5acd6` on `origin/main`; `DOCUMENT-023` (saved text-range highlights; ADR-037) completed and pushed; 373 tests.
 - CURRENT_TASK.md – last completed task = `DOCUMENT-023`; no task authorized.
 - NEXT_ACTIONS.md – suggestions only: `EDITOR-001`, `STORAGE-004`, `DOCUMENT-024`.
 - `agent-system/handoffs/DOCUMENT-023.md` – full handoff for the last task.
@@ -130,6 +130,6 @@ flutter test -r compact
 ## 6️⃣ Bottom line
 
 1. Clone / pull to `main` (latest feature commit `5c5acd6`).
-2. Run `flutter pub get` → `dart format` → `flutter analyze` → `flutter test` (353 tests).
+2. Run `flutter pub get` → `dart format` → `flutter analyze` → `flutter test` (373 tests).
 3. Read the state files (see list above) and `agent-system/handoffs/DOCUMENT-023.md`.
 4. Either stop (one-task-at-a-time rule) or get an explicit task authorization and continue.

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../design_system/design_system.dart';
+import '../application/document_content_editor.dart';
 import '../application/document_library_controller.dart';
 import '../application/document_renamer.dart';
 import '../application/document_note_editor.dart';
@@ -30,6 +31,7 @@ class DocumentLibraryPage extends StatefulWidget {
     this.documentNoteRepository,
     this.documentNoteEditor,
     this.documentHighlightRepository,
+    this.documentContentEditor,
     this.onOpenDocument,
   });
 
@@ -39,6 +41,7 @@ class DocumentLibraryPage extends StatefulWidget {
   final DocumentNoteRepository? documentNoteRepository;
   final DocumentNoteEditor? documentNoteEditor;
   final DocumentHighlightRepository? documentHighlightRepository;
+  final DocumentContentEditor? documentContentEditor;
   final ValueChanged<Document>? onOpenDocument;
 
   static const Key loadingViewKey = Key('document-library-loading');
@@ -100,6 +103,7 @@ class _DocumentLibraryPageState extends State<DocumentLibraryPage> {
           documentNoteRepository: widget.documentNoteRepository,
           documentNoteEditor: widget.documentNoteEditor,
           documentHighlightRepository: widget.documentHighlightRepository,
+          documentContentEditor: widget.documentContentEditor,
         ),
       ),
     );

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../../design_system/design_system.dart';
+import '../application/document_content_editor.dart';
 import '../application/document_highlight_editor.dart';
 import '../application/document_library_controller.dart';
 import '../application/document_note_editor.dart';
@@ -17,7 +18,9 @@ import '../domain/document_note.dart';
 import '../domain/document_note_repository.dart';
 import '../domain/document_page.dart';
 import '../domain/document_section.dart';
+import '../domain/paragraph_alignment.dart';
 import 'delete_document_dialog.dart';
+import 'document_editor_page.dart';
 import 'document_note_dialog.dart';
 import 'document_source_display.dart';
 import 'rename_document_dialog.dart';
@@ -35,6 +38,7 @@ class DocumentViewerPage extends StatefulWidget {
     this.documentNoteRepository,
     this.documentNoteEditor,
     this.documentHighlightRepository,
+    this.documentContentEditor,
   });
 
   final DocumentLibraryController controller;
@@ -43,6 +47,7 @@ class DocumentViewerPage extends StatefulWidget {
   final DocumentNoteRepository? documentNoteRepository;
   final DocumentNoteEditor? documentNoteEditor;
   final DocumentHighlightRepository? documentHighlightRepository;
+  final DocumentContentEditor? documentContentEditor;
 
   static Key noteButtonKey(String paragraphId) =>
       ValueKey<String>('document-viewer-note-button-$paragraphId');
@@ -99,6 +104,9 @@ class DocumentViewerPage extends StatefulWidget {
   );
   static const Key nextPageButtonKey = Key('document-viewer-page-next');
   static const Key renameButtonKey = Key('document-viewer-rename-button');
+  static const Key editContentButtonKey = Key(
+    'document-viewer-edit-content-button',
+  );
   static const Key deleteButtonKey = Key('document-viewer-delete-button');
   static const Key renamingIndicatorKey = Key('document-viewer-renaming');
   static const Key deletingIndicatorKey = Key('document-viewer-deleting');
@@ -316,6 +324,31 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       _error = null;
       _status = _ViewerStatus.loading;
     });
+    unawaited(_load());
+  }
+
+  Future<void> _editContent() async {
+    final document = _document;
+    if (document == null ||
+        _status != _ViewerStatus.ready ||
+        _isRenaming ||
+        _isDeleting ||
+        _isSavingNote ||
+        _isSavingHighlight) {
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DocumentEditorPage(
+          controller: widget.controller,
+          documentId: document.id,
+          contentEditor: widget.documentContentEditor,
+        ),
+      ),
+    );
+    if (!mounted) {
+      return;
+    }
     unawaited(_load());
   }
 
@@ -1294,6 +1327,12 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
         ),
       if (canMutate) ...[
         IconButton(
+          key: DocumentViewerPage.editContentButtonKey,
+          tooltip: 'Edit content',
+          onPressed: () => unawaited(_editContent()),
+          icon: const Icon(Icons.edit_note),
+        ),
+        IconButton(
           key: DocumentViewerPage.renameButtonKey,
           tooltip: 'Rename document',
           onPressed: () => unawaited(_rename()),
@@ -1804,12 +1843,18 @@ class _ParagraphView extends StatelessWidget {
       height: 1.5,
       color: highlighted ? colorScheme.onTertiaryContainer : null,
     );
+    final textAlign = switch (paragraph.alignment) {
+      ParagraphAlignment.start => TextAlign.start,
+      ParagraphAlignment.center => TextAlign.center,
+      ParagraphAlignment.end => TextAlign.end,
+    };
     final Widget body;
     if (matches.isEmpty && savedRanges.isEmpty) {
       body = Text(
         text,
         key: paragraphKey,
         style: baseStyle,
+        textAlign: textAlign,
       );
     } else if (savedRanges.isEmpty) {
       final spans = <InlineSpan>[];
@@ -1842,6 +1887,7 @@ class _ParagraphView extends StatelessWidget {
       body = Text.rich(
         TextSpan(style: baseStyle, children: spans),
         key: paragraphKey,
+        textAlign: textAlign,
       );
     } else {
       final boundaries = <int>{0, text.length};
@@ -1909,6 +1955,7 @@ class _ParagraphView extends StatelessWidget {
       body = Text.rich(
         TextSpan(style: baseStyle, children: spans),
         key: paragraphKey,
+        textAlign: textAlign,
       );
     }
 

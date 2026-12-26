@@ -7,12 +7,20 @@ import '../domain/document_metadata.dart';
 import '../domain/document_page.dart';
 import '../domain/document_provenance.dart';
 import '../domain/document_section.dart';
+import '../domain/paragraph_alignment.dart';
 import '../domain/text_run.dart';
 
+/// Strict JSON codec for the canonical document model.
+///
+/// Encoding writes [currentSchemaVersion]. Version 1 payloads (paragraphs
+/// without an `alignment` field) stay readable; paragraphs without an
+/// alignment read as [ParagraphAlignment.start]. Version 2 adds an optional
+/// paragraph `alignment` (`start`, `center`, or `end`), omitted from encoding
+/// when it is the default `start`.
 final class DocumentJsonCodec {
   const DocumentJsonCodec();
 
-  static const int currentSchemaVersion = 1;
+  static const int currentSchemaVersion = 2;
 
   static const Set<String> _documentKeys = <String>{
     'schemaVersion',
@@ -35,10 +43,17 @@ final class DocumentJsonCodec {
   };
   static const Set<String> _pageKeys = <String>{'id', 'label'};
   static const Set<String> _sectionKeys = <String>{'id', 'title', 'blocks'};
-  static const Set<String> _paragraphKeys = <String>{
+  static const Set<String> _paragraphV1Keys = <String>{
     'type',
     'id',
     'pageId',
+    'runs',
+  };
+  static const Set<String> _paragraphV2Keys = <String>{
+    'type',
+    'id',
+    'pageId',
+    'alignment',
     'runs',
   };
   static const Set<String> _runKeys = <String>{'text'};
@@ -69,7 +84,7 @@ final class DocumentJsonCodec {
     if (schemaVersion is! int) {
       throw const InvalidDocumentException('schemaVersion must be an integer');
     }
-    if (schemaVersion != currentSchemaVersion) {
+    if (schemaVersion != 1 && schemaVersion != currentSchemaVersion) {
       throw UnsupportedDocumentSchemaException(
         foundVersion: schemaVersion,
         supportedVersion: currentSchemaVersion,
@@ -82,7 +97,7 @@ final class DocumentJsonCodec {
       metadata: _decodeMetadata(_required(root, 'metadata', 'document')),
       provenance: _decodeProvenance(_required(root, 'provenance', 'document')),
       pages: _decodePages(root),
-      sections: _decodeSections(root),
+      sections: _decodeSections(root, schemaVersion),
     );
   }
 
@@ -133,6 +148,8 @@ final class DocumentJsonCodec {
           'type': 'paragraph',
           'id': block.id,
           if (block.pageId != null) 'pageId': block.pageId,
+          if (block.alignment != ParagraphAlignment.start)
+            'alignment': block.alignment.name,
           'runs': block.runs.map(_runToJson).toList(growable: false),
         },
     };
@@ -215,7 +232,10 @@ final class DocumentJsonCodec {
     return pages;
   }
 
-  static List<DocumentSection> _decodeSections(Map<String, Object?> root) {
+  static List<DocumentSection> _decodeSections(
+    Map<String, Object?> root,
+    int schemaVersion,
+  ) {
     final rawSections = _array(
       _required(root, 'sections', 'document'),
       'document.sections',
@@ -229,7 +249,7 @@ final class DocumentJsonCodec {
         DocumentSection(
           id: _string(object, 'id', context),
           title: _optionalString(object, 'title', context),
-          blocks: _decodeBlocks(object, context),
+          blocks: _decodeBlocks(object, context, schemaVersion),
         ),
       );
     }
@@ -239,6 +259,7 @@ final class DocumentJsonCodec {
   static List<DocumentBlock> _decodeBlocks(
     Map<String, Object?> section,
     String sectionContext,
+    int schemaVersion,
   ) {
     final context = '$sectionContext.blocks';
     final rawBlocks = _array(
@@ -247,12 +268,16 @@ final class DocumentJsonCodec {
     );
     final blocks = <DocumentBlock>[];
     for (var i = 0; i < rawBlocks.length; i++) {
-      blocks.add(_decodeBlock(rawBlocks[i], '$context[$i]'));
+      blocks.add(_decodeBlock(rawBlocks[i], '$context[$i]', schemaVersion));
     }
     return blocks;
   }
 
-  static DocumentBlock _decodeBlock(Object? value, String context) {
+  static DocumentBlock _decodeBlock(
+    Object? value,
+    String context,
+    int schemaVersion,
+  ) {
     final object = _object(value, context);
     final type = _string(object, 'type', context);
     if (type != 'paragraph') {
@@ -260,7 +285,14 @@ final class DocumentJsonCodec {
         '$context.type has unsupported value: $type',
       );
     }
-    _requireOnlyKeys(object, _paragraphKeys, context);
+    _requireOnlyKeys(
+      object,
+      schemaVersion == 1 ? _paragraphV1Keys : _paragraphV2Keys,
+      context,
+    );
+    final alignment = schemaVersion == 1
+        ? ParagraphAlignment.start
+        : _decodeAlignment(object, context);
     final rawRuns = _array(
       _required(object, 'runs', context),
       '$context.runs',
@@ -275,8 +307,32 @@ final class DocumentJsonCodec {
     return ParagraphBlock(
       id: _string(object, 'id', context),
       pageId: _optionalString(object, 'pageId', context),
+      alignment: alignment,
       runs: runs,
     );
+  }
+
+  static ParagraphAlignment _decodeAlignment(
+    Map<String, Object?> object,
+    String context,
+  ) {
+    final value = object['alignment'];
+    if (value == null) {
+      return ParagraphAlignment.start;
+    }
+    if (value is! String) {
+      throw InvalidDocumentException(
+        '$context.alignment must be a string or null',
+      );
+    }
+    return switch (value) {
+      'start' => ParagraphAlignment.start,
+      'center' => ParagraphAlignment.center,
+      'end' => ParagraphAlignment.end,
+      _ => throw InvalidDocumentException(
+          '$context.alignment has unsupported value: $value',
+        ),
+    };
   }
 
   static Map<String, Object?> _object(Object? value, String context) {

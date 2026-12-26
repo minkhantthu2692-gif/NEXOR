@@ -9,6 +9,7 @@ import 'package:universal_document_studio/features/documents/domain/document_met
 import 'package:universal_document_studio/features/documents/domain/document_page.dart';
 import 'package:universal_document_studio/features/documents/domain/document_provenance.dart';
 import 'package:universal_document_studio/features/documents/domain/document_section.dart';
+import 'package:universal_document_studio/features/documents/domain/paragraph_alignment.dart';
 import 'package:universal_document_studio/features/documents/domain/text_run.dart';
 
 const _codec = DocumentJsonCodec();
@@ -49,6 +50,7 @@ Document _sampleDocument() {
           ),
           ParagraphBlock(
             id: 'p-2',
+            alignment: ParagraphAlignment.center,
             runs: <TextRun>[TextRun(text: 'Second paragraph')],
           ),
         ],
@@ -84,7 +86,7 @@ Document _createdDocument() {
 
 Map<String, Object?> _expectedSampleJson() {
   return <String, Object?>{
-    'schemaVersion': 1,
+    'schemaVersion': 2,
     'id': 'doc-1',
     'metadata': <String, Object?>{
       'title': 'Field Notes',
@@ -118,6 +120,7 @@ Map<String, Object?> _expectedSampleJson() {
           <String, Object?>{
             'type': 'paragraph',
             'id': 'p-2',
+            'alignment': 'center',
             'runs': <Object?>[
               <String, Object?>{'text': 'Second paragraph'},
             ],
@@ -205,21 +208,50 @@ void _expectInvalid(
 
 void main() {
   group('encoding', () {
-    test('toJson matches the v1 shape and omits absent optional fields', () {
+    test('toJson matches the current v2 shape and omits absent optional fields',
+        () {
       final json = _codec.toJson(_sampleDocument());
 
       expect(json, equals(_expectedSampleJson()));
       expect(_pageAt(json, 1).containsKey('label'), isFalse);
       expect(_sectionAt(json, 1).containsKey('title'), isFalse);
       expect(_blockAt(json, 0, 1).containsKey('pageId'), isFalse);
+      expect(_blockAt(json, 0, 0).containsKey('alignment'), isFalse);
+      expect(_blockAt(json, 0, 1).containsKey('alignment'), isTrue);
     });
 
     test('encode writes JSON with the current schema version', () {
       final raw = _codec.encode(_sampleDocument());
       final decoded = jsonDecode(raw) as Map<String, Object?>;
 
-      expect(DocumentJsonCodec.currentSchemaVersion, 1);
+      expect(DocumentJsonCodec.currentSchemaVersion, 2);
       expect(decoded, equals(_expectedSampleJson()));
+    });
+
+    test('encodes each non-default paragraph alignment with a stable name', () {
+      for (final alignment in ParagraphAlignment.values) {
+        final document = _createdDocument().copyWith(
+          sections: <DocumentSection>[
+            DocumentSection(
+              id: 'sec-1',
+              blocks: <DocumentBlock>[
+                ParagraphBlock(
+                  id: 'p-1',
+                  alignment: alignment,
+                  runs: <TextRun>[TextRun(text: 'Aligned')],
+                ),
+              ],
+            ),
+          ],
+        );
+        final block = _blockAt(_codec.toJson(document), 0, 0);
+
+        if (alignment == ParagraphAlignment.start) {
+          expect(block.containsKey('alignment'), isFalse);
+        } else {
+          expect(block['alignment'], alignment.name);
+        }
+      }
     });
 
     test('encoding a created document omits provenance and empty fields', () {
@@ -233,6 +265,8 @@ void main() {
       final section = _sectionAt(json, 0);
       expect(section.containsKey('title'), isFalse);
       expect(_blockAt(json, 0, 0).containsKey('pageId'), isFalse);
+      expect(_blockAt(json, 0, 0).containsKey('alignment'), isFalse);
+      expect(_blockAt(json, 0, 1).containsKey('alignment'), isFalse);
       expect(
         _list(_blockAt(json, 0, 1)['runs']),
         isEmpty,
@@ -304,6 +338,52 @@ void main() {
       );
 
       expect(_codec.decode(jsonEncode(payload)), expected);
+    });
+
+    test('treats explicit null paragraph alignment as start', () {
+      final payload = _validPayload();
+      _blockAt(payload, 0, 1)['alignment'] = null;
+
+      final decoded = _codec.decode(jsonEncode(payload));
+
+      final paragraph = decoded.sections.first.blocks[1] as ParagraphBlock;
+      expect(paragraph.alignment, ParagraphAlignment.start);
+      expect(paragraph.runs, <TextRun>[TextRun(text: 'Second paragraph')]);
+    });
+
+    test('reads version 1 payloads with paragraphs aligned to start', () {
+      final payload = _validPayload()..['schemaVersion'] = 1;
+      for (final section in _list(payload['sections'])) {
+        for (final block in _list(_map(section)['blocks'])) {
+          _map(block).remove('alignment');
+        }
+      }
+
+      final decoded = _codec.decode(jsonEncode(payload));
+
+      final first = decoded.sections.first.blocks[0] as ParagraphBlock;
+      final second = decoded.sections.first.blocks[1] as ParagraphBlock;
+      expect(first.alignment, ParagraphAlignment.start);
+      expect(second.alignment, ParagraphAlignment.start);
+      expect(second.runs, <TextRun>[TextRun(text: 'Second paragraph')]);
+      expect(decoded.id, 'doc-1');
+      expect(decoded.sections.first.title, 'Introduction');
+    });
+
+    test('rejects a paragraph alignment field in version 1 payloads', () {
+      final payload = _validPayload()..['schemaVersion'] = 1;
+      _blockAt(payload, 0, 1)['alignment'] = 'center';
+
+      expect(
+        () => _codec.decode(jsonEncode(payload)),
+        throwsA(
+          isA<InvalidDocumentException>().having(
+            (error) => error.message,
+            'message',
+            contains('unknown field "alignment"'),
+          ),
+        ),
+      );
     });
 
     test('accepts explicit null source fields for created documents', () {
@@ -382,18 +462,18 @@ void main() {
 
     test('rejects unsupported schema versions before checking fields', () {
       final payload = _validPayload();
-      payload['schemaVersion'] = 2;
+      payload['schemaVersion'] = 3;
       payload['futureField'] = true;
 
       expect(
         () => _codec.decode(jsonEncode(payload)),
         throwsA(
           isA<UnsupportedDocumentSchemaException>()
-              .having((error) => error.foundVersion, 'foundVersion', 2)
+              .having((error) => error.foundVersion, 'foundVersion', 3)
               .having(
                 (error) => error.supportedVersion,
                 'supportedVersion',
-                1,
+                2,
               )
               .having(
                 (error) => error.toString(),
@@ -692,6 +772,26 @@ void main() {
         (payload) => _blockAt(payload, 0, 0)['pageId'] = ' ',
         messageContains: 'pageId must not be empty',
       );
+    });
+
+    test('validates paragraph alignment values and types', () {
+      _expectInvalid(
+        (payload) => _blockAt(payload, 0, 1)['alignment'] = 1,
+        messageContains:
+            'document.sections[0].blocks[1].alignment must be a string or null',
+      );
+      _expectInvalid(
+        (payload) => _blockAt(payload, 0, 1)['alignment'] = 'middle',
+        messageContains: 'alignment has unsupported value: middle',
+      );
+
+      for (final alignment in ParagraphAlignment.values) {
+        final payload = _validPayload();
+        _blockAt(payload, 0, 1)['alignment'] = alignment.name;
+        final decoded = _codec.decode(jsonEncode(payload));
+        final paragraph = decoded.sections.first.blocks[1] as ParagraphBlock;
+        expect(paragraph.alignment, alignment, reason: alignment.name);
+      }
     });
 
     test('propagates document invariant violations as typed errors', () {

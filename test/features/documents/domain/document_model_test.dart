@@ -6,6 +6,7 @@ import 'package:universal_document_studio/features/documents/domain/document_met
 import 'package:universal_document_studio/features/documents/domain/document_page.dart';
 import 'package:universal_document_studio/features/documents/domain/document_provenance.dart';
 import 'package:universal_document_studio/features/documents/domain/document_section.dart';
+import 'package:universal_document_studio/features/documents/domain/paragraph_alignment.dart';
 import 'package:universal_document_studio/features/documents/domain/text_run.dart';
 
 void main() {
@@ -349,6 +350,52 @@ void main() {
       expect(a.hashCode, equals(b.hashCode));
       expect(a, isNot(equals(c)));
       expect({a, b, c}, hasLength(2));
+    });
+
+    test('defaults alignment to start and compares alignment by value', () {
+      final defaultBlock = ParagraphBlock(
+        id: 'p-1',
+        runs: <TextRun>[TextRun(text: 'Hello')],
+      );
+      final centered = ParagraphBlock(
+        id: 'p-1',
+        runs: <TextRun>[TextRun(text: 'Hello')],
+        alignment: ParagraphAlignment.center,
+      );
+      final centeredCopy = ParagraphBlock(
+        id: 'p-1',
+        runs: <TextRun>[TextRun(text: 'Hello')],
+        alignment: ParagraphAlignment.center,
+      );
+
+      expect(defaultBlock.alignment, ParagraphAlignment.start);
+      expect(centered, equals(centeredCopy));
+      expect(centered.hashCode, equals(centeredCopy.hashCode));
+      expect(defaultBlock, isNot(equals(centered)));
+      expect(
+        {defaultBlock, centered, centeredCopy},
+        hasLength(2),
+      );
+    });
+
+    test('copyWith replaces only the provided paragraph fields', () {
+      final original = ParagraphBlock(
+        id: 'p-1',
+        pageId: 'page-1',
+        alignment: ParagraphAlignment.center,
+        runs: <TextRun>[TextRun(text: 'Hello')],
+      );
+
+      final updated = original.copyWith(
+        alignment: ParagraphAlignment.end,
+        runs: <TextRun>[TextRun(text: 'Changed')],
+      );
+
+      expect(updated.id, 'p-1');
+      expect(updated.pageId, 'page-1');
+      expect(updated.alignment, ParagraphAlignment.end);
+      expect(updated.runs, <TextRun>[TextRun(text: 'Changed')]);
+      expect(original.alignment, ParagraphAlignment.center);
     });
   });
 

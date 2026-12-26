@@ -492,13 +492,13 @@ void main() {
         () async {
       await _writePayload(store, 'doc-1', <String, Object?>{
         ..._payloadFor(_document('doc-1')),
-        'schemaVersion': 2,
+        'schemaVersion': 3,
       });
 
       final readMatcher = throwsA(
         isA<UnsupportedDocumentSchemaException>()
-            .having((error) => error.foundVersion, 'foundVersion', 2)
-            .having((error) => error.supportedVersion, 'supportedVersion', 1),
+            .having((error) => error.foundVersion, 'foundVersion', 3)
+            .having((error) => error.supportedVersion, 'supportedVersion', 2),
       );
       await expectLater(repository.read('doc-1'), readMatcher);
       await expectLater(repository.list(), readMatcher);

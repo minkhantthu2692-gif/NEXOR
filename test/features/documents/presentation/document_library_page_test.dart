@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:universal_document_studio/design_system/design_system.dart';
+import 'package:universal_document_studio/features/documents/application/document_content_editor.dart';
 import 'package:universal_document_studio/features/documents/application/document_library_controller.dart';
 import 'package:universal_document_studio/features/documents/application/document_note_editor.dart';
 import 'package:universal_document_studio/features/documents/application/document_renamer.dart';
@@ -20,8 +21,10 @@ import 'package:universal_document_studio/features/documents/domain/document_pag
 import 'package:universal_document_studio/features/documents/domain/document_provenance.dart';
 import 'package:universal_document_studio/features/documents/domain/document_repository.dart';
 import 'package:universal_document_studio/features/documents/domain/document_section.dart';
+import 'package:universal_document_studio/features/documents/domain/paragraph_alignment.dart';
 import 'package:universal_document_studio/features/documents/domain/text_run.dart';
 import 'package:universal_document_studio/features/documents/presentation/delete_document_dialog.dart';
+import 'package:universal_document_studio/features/documents/presentation/document_editor_page.dart';
 import 'package:universal_document_studio/features/documents/presentation/document_library_page.dart';
 import 'package:universal_document_studio/features/documents/presentation/document_note_dialog.dart';
 import 'package:universal_document_studio/features/documents/presentation/document_viewer_page.dart';
@@ -317,6 +320,7 @@ Future<void> _pumpLibrary(
   DocumentNoteRepository? documentNoteRepository,
   DocumentNoteEditor? documentNoteEditor,
   DocumentHighlightRepository? documentHighlightRepository,
+  DocumentContentEditor? documentContentEditor,
 }) async {
   tester.view.physicalSize = const Size(800, 1200);
   tester.view.devicePixelRatio = 1.0;
@@ -334,6 +338,7 @@ Future<void> _pumpLibrary(
           documentNoteRepository: documentNoteRepository,
           documentNoteEditor: documentNoteEditor,
           documentHighlightRepository: documentHighlightRepository,
+          documentContentEditor: documentContentEditor,
         ),
       ),
     ),
@@ -4707,5 +4712,307 @@ void main() {
       findsNothing,
     );
     expect(find.byTooltip('Highlight match'), findsNothing);
+  });
+
+  group('document content editor (EDITOR-001)', () {
+    final editedAt = DateTime.utc(2026, 12, 26, 12);
+
+    Document editableDocument({
+      String id = 'doc-edit',
+      List<DocumentBlock>? blocks,
+    }) {
+      return _document(
+        id,
+        title: 'Editable Notes',
+        sections: <DocumentSection>[
+          DocumentSection(
+            id: 'section-$id',
+            title: 'Intro',
+            blocks: blocks ??
+                <DocumentBlock>[
+                  ParagraphBlock(
+                    id: 'block-$id',
+                    runs: <TextRun>[TextRun(text: 'Original paragraph')],
+                  ),
+                  ParagraphBlock(
+                    id: 'block-$id-2',
+                    alignment: ParagraphAlignment.center,
+                    runs: <TextRun>[TextRun(text: 'Second paragraph')],
+                  ),
+                ],
+          ),
+        ],
+      );
+    }
+
+    DocumentContentEditor contentEditor() {
+      return DocumentContentEditor(clock: () => editedAt);
+    }
+
+    Future<void> openEditor(WidgetTester tester) async {
+      await tester.tap(find.byKey(DocumentViewerPage.editContentButtonKey));
+      await tester.pumpAndSettle();
+      expect(find.byType(DocumentEditorPage), findsOneWidget);
+      expect(find.text('Edit document'), findsOneWidget);
+    }
+
+    testWidgets('opens the content editor with prefilled text and alignment',
+        (tester) async {
+      final repository = _FakeDocumentRepository(
+        documents: <Document>[editableDocument()],
+      );
+      final controller = DocumentLibraryController(repository);
+      addTearDown(controller.dispose);
+
+      unawaited(controller.load());
+      await _pumpLibrary(tester, controller);
+      await _settle(tester);
+      await _openDocumentCard(tester, 'doc-edit');
+      await _settle(tester);
+
+      final firstViewer = tester.widget<Text>(
+        find.byKey(
+          const ValueKey<String>('document-viewer-paragraph-block-doc-edit'),
+        ),
+      );
+      expect(firstViewer.textAlign, TextAlign.start);
+      final secondViewer = tester.widget<Text>(
+        find.byKey(
+          const ValueKey<String>(
+            'document-viewer-paragraph-block-doc-edit-2',
+          ),
+        ),
+      );
+      expect(secondViewer.textAlign, TextAlign.center);
+      expect(
+        find.byKey(DocumentViewerPage.editContentButtonKey),
+        findsOneWidget,
+      );
+
+      await openEditor(tester);
+
+      final firstField = tester.widget<TextField>(
+        find.byKey(DocumentEditorPage.paragraphFieldKey('block-doc-edit')),
+      );
+      expect(firstField.controller!.text, 'Original paragraph');
+      expect(firstField.textAlign, TextAlign.start);
+      final secondField = tester.widget<TextField>(
+        find.byKey(DocumentEditorPage.paragraphFieldKey('block-doc-edit-2')),
+      );
+      expect(secondField.controller!.text, 'Second paragraph');
+      final secondSelector = tester.widget<SegmentedButton<ParagraphAlignment>>(
+        find.byKey(
+          DocumentEditorPage.alignmentSelectorKey('block-doc-edit-2'),
+        ),
+      );
+      expect(
+        secondSelector.selected,
+        <ParagraphAlignment>{ParagraphAlignment.center},
+      );
+    });
+
+    testWidgets(
+        'saves edited paragraph text and alignment and refreshes the viewer',
+        (tester) async {
+      final repository = _FakeDocumentRepository(
+        documents: <Document>[editableDocument()],
+      );
+      final controller = DocumentLibraryController(repository);
+      addTearDown(controller.dispose);
+
+      unawaited(controller.load());
+      await _pumpLibrary(
+        tester,
+        controller,
+        documentContentEditor: contentEditor(),
+      );
+      await _settle(tester);
+      await _openDocumentCard(tester, 'doc-edit');
+      await _settle(tester);
+      await openEditor(tester);
+
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(DocumentEditorPage.saveButtonKey))
+            .onPressed,
+        isNull,
+      );
+
+      await tester.enterText(
+        find.byKey(DocumentEditorPage.paragraphFieldKey('block-doc-edit')),
+        'Updated paragraph',
+      );
+      await tester.pump();
+      await tester.tap(
+        find.byKey(
+          DocumentEditorPage.alignmentOptionKey(
+            'block-doc-edit',
+            ParagraphAlignment.end,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(DocumentEditorPage.saveButtonKey))
+            .onPressed,
+        isNotNull,
+      );
+
+      await tester.tap(find.byKey(DocumentEditorPage.saveButtonKey));
+      await tester.pumpAndSettle();
+
+      expect(repository.updateCalls, hasLength(1));
+      final updated = repository.updateCalls.single;
+      expect(updated.metadata.updatedAt, editedAt);
+      expect(updated.metadata.title, 'Editable Notes');
+      final first = updated.sections.single.blocks[0] as ParagraphBlock;
+      expect(first.runs, <TextRun>[TextRun(text: 'Updated paragraph')]);
+      expect(first.alignment, ParagraphAlignment.end);
+      final second = updated.sections.single.blocks[1] as ParagraphBlock;
+      expect(second.runs, <TextRun>[TextRun(text: 'Second paragraph')]);
+      expect(second.alignment, ParagraphAlignment.center);
+      expect(find.text('Changes saved'), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(DocumentEditorPage.saveButtonKey))
+            .onPressed,
+        isNull,
+      );
+
+      await _tapBack(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DocumentEditorPage), findsNothing);
+      expect(find.byType(DocumentViewerPage), findsOneWidget);
+      final refreshed = tester.widget<Text>(
+        find.byKey(
+          const ValueKey<String>('document-viewer-paragraph-block-doc-edit'),
+        ),
+      );
+      expect(refreshed.data, 'Updated paragraph');
+      expect(refreshed.textAlign, TextAlign.end);
+    });
+
+    testWidgets('keeps edits and shows a typed message when saving fails',
+        (tester) async {
+      final repository = _FakeDocumentRepository(
+        documents: <Document>[editableDocument()],
+      )..updateError = const DocumentStorageException(
+          'update',
+          documentId: 'doc-edit',
+        );
+      final controller = DocumentLibraryController(repository);
+      addTearDown(controller.dispose);
+
+      unawaited(controller.load());
+      await _pumpLibrary(
+        tester,
+        controller,
+        documentContentEditor: contentEditor(),
+      );
+      await _settle(tester);
+      await _openDocumentCard(tester, 'doc-edit');
+      await _settle(tester);
+      await openEditor(tester);
+
+      await tester.enterText(
+        find.byKey(DocumentEditorPage.paragraphFieldKey('block-doc-edit')),
+        'Unsaved paragraph',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(DocumentEditorPage.saveButtonKey));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          "Couldn't save the changes to local storage. Check storage and try "
+          'again.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(DocumentEditorPage), findsOneWidget);
+      final field = tester.widget<TextField>(
+        find.byKey(DocumentEditorPage.paragraphFieldKey('block-doc-edit')),
+      );
+      expect(field.controller!.text, 'Unsaved paragraph');
+      expect(repository.updateCalls, hasLength(1));
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(DocumentEditorPage.saveButtonKey))
+            .onPressed,
+        isNotNull,
+      );
+    });
+
+    testWidgets('shows the editor load error and retries', (tester) async {
+      final repository = _FakeDocumentRepository(
+        documents: <Document>[editableDocument()],
+      );
+      final controller = DocumentLibraryController(repository);
+      addTearDown(controller.dispose);
+
+      unawaited(controller.load());
+      await _pumpLibrary(tester, controller);
+      await _settle(tester);
+      await _openDocumentCard(tester, 'doc-edit');
+      await _settle(tester);
+
+      repository.readError = const DocumentStorageException(
+        'read',
+        documentId: 'doc-edit',
+      );
+      await openEditor(tester);
+
+      expect(find.byKey(DocumentEditorPage.errorViewKey), findsOneWidget);
+      expect(
+        find.text(
+          'The document could not be read from local storage. The file may be '
+          'damaged or unavailable. Try again.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(DocumentEditorPage.saveButtonKey), findsNothing);
+
+      repository.readError = null;
+      await tester.tap(find.byKey(DocumentEditorPage.retryButtonKey));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(DocumentEditorPage.contentKey), findsOneWidget);
+      expect(
+        find.byKey(DocumentEditorPage.paragraphFieldKey('block-doc-edit')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
+        'shows an empty editor message for documents without paragraphs',
+        (tester) async {
+      final repository = _FakeDocumentRepository(
+        documents: <Document>[
+          editableDocument(blocks: const <DocumentBlock>[]),
+        ],
+      );
+      final controller = DocumentLibraryController(repository);
+      addTearDown(controller.dispose);
+
+      unawaited(controller.load());
+      await _pumpLibrary(tester, controller);
+      await _settle(tester);
+      await _openDocumentCard(tester, 'doc-edit');
+      await _settle(tester);
+      await openEditor(tester);
+
+      expect(find.byKey(DocumentEditorPage.emptyContentKey), findsOneWidget);
+      expect(find.text('No paragraphs to edit'), findsOneWidget);
+      expect(find.byKey(DocumentEditorPage.saveButtonKey), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(DocumentEditorPage.saveButtonKey))
+            .onPressed,
+        isNull,
+      );
+    });
   });
 }

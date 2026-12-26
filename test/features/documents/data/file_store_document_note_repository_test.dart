@@ -13,10 +13,12 @@ final _updatedAt = DateTime.utc(2026, 12, 26, 10);
 final _notesPath = StoragePath.parse('document_notes');
 
 DocumentNote _note({
+  String id = 'note-1',
   String paragraphId = 'block-1',
   String text = 'Check this figure',
 }) {
   return DocumentNote(
+    id: id,
     paragraphId: paragraphId,
     text: text,
     createdAt: _createdAt,
@@ -106,7 +108,7 @@ void main() {
       final payload = jsonDecode(
         utf8.decode(await store.readBytes(path)),
       ) as Map<String, Object?>;
-      expect(payload['schemaVersion'], 1);
+      expect(payload['schemaVersion'], 2);
       expect(payload['documentId'], 'doc-1');
       expect(payload['notes'], hasLength(1));
       expect(await store.exists(StoragePath.parse('documents')), isFalse);
@@ -118,7 +120,8 @@ void main() {
 
     test('write replaces saved notes and read returns them in order', () async {
       final first = _note();
-      final second = _note(paragraphId: 'block-2', text: 'Second');
+      final second =
+          _note(id: 'note-2', paragraphId: 'block-2', text: 'Second');
 
       await repository.write('doc-1', <DocumentNote>[first, second]);
       expect(await repository.read('doc-1'), <DocumentNote>[first, second]);
@@ -128,9 +131,22 @@ void main() {
       expect(await repository.read('doc-1'), <DocumentNote>[updated]);
     });
 
+    test('round-trips several notes for the same paragraph', () async {
+      final first = _note();
+      final second = _note(id: 'note-2', text: 'Second note');
+
+      await repository.write('doc-1', <DocumentNote>[first, second]);
+
+      expect(await repository.read('doc-1'), <DocumentNote>[first, second]);
+    });
+
     test('keeps notes of different documents separate', () async {
       final first = _note();
-      final second = _note(paragraphId: 'block-9', text: 'Other document');
+      final second = _note(
+        id: 'note-9',
+        paragraphId: 'block-9',
+        text: 'Other document',
+      );
 
       await repository.write('doc-1', <DocumentNote>[first]);
       await repository.write('doc-2', <DocumentNote>[second]);
@@ -177,7 +193,7 @@ void main() {
       );
 
       final mismatched = jsonEncode(<String, Object?>{
-        'schemaVersion': 1,
+        'schemaVersion': 2,
         'documentId': 'doc-2',
         'notes': <Object?>[],
       });
@@ -190,7 +206,7 @@ void main() {
 
     test('rethrows an unsupported notes schema version', () async {
       final unsupported = jsonEncode(<String, Object?>{
-        'schemaVersion': 2,
+        'schemaVersion': 3,
         'documentId': 'doc-1',
         'notes': <Object?>[],
       });
@@ -202,7 +218,7 @@ void main() {
           isA<UnsupportedDocumentSchemaException>().having(
             (error) => error.foundVersion,
             'foundVersion',
-            2,
+            3,
           ),
         ),
       );

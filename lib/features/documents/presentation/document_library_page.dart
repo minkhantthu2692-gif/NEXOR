@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../design_system/design_system.dart';
 import '../application/document_library_controller.dart';
 import '../application/document_renamer.dart';
+import '../application/document_note_editor.dart';
 import '../application/new_document_factory.dart';
 import '../domain/document.dart';
 import '../domain/document_exceptions.dart';
@@ -26,6 +27,7 @@ class DocumentLibraryPage extends StatefulWidget {
     this.newDocumentFactory,
     this.documentRenamer,
     this.documentNoteRepository,
+    this.documentNoteEditor,
     this.onOpenDocument,
   });
 
@@ -33,6 +35,7 @@ class DocumentLibraryPage extends StatefulWidget {
   final NewDocumentFactory? newDocumentFactory;
   final DocumentRenamer? documentRenamer;
   final DocumentNoteRepository? documentNoteRepository;
+  final DocumentNoteEditor? documentNoteEditor;
   final ValueChanged<Document>? onOpenDocument;
 
   static const Key loadingViewKey = Key('document-library-loading');
@@ -92,6 +95,7 @@ class _DocumentLibraryPageState extends State<DocumentLibraryPage> {
           documentId: document.id,
           documentRenamer: widget.documentRenamer,
           documentNoteRepository: widget.documentNoteRepository,
+          documentNoteEditor: widget.documentNoteEditor,
         ),
       ),
     );

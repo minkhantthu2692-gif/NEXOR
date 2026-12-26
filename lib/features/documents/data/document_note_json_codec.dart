@@ -6,20 +6,32 @@ import '../domain/document_note.dart';
 /// Strict JSON codec for one document's saved notes.
 ///
 /// The payload is versioned independently from the canonical document schema:
-/// `{"schemaVersion":1,"documentId":"...","notes":[...]}`. Decoding rejects
-/// unknown fields, wrong types, non-UTC timestamps, notes for a different
-/// document, and duplicate notes for the same paragraph.
+/// `{"schemaVersion":2,"documentId":"...","notes":[{"id":"...",
+/// "paragraphId":"...","text":"...","createdAt":"...","updatedAt":"..."}]}`.
+/// Version 2 allows several notes per paragraph and identifies each note by
+/// its own `id`. Decoding also accepts version 1 payloads (one note per
+/// paragraph, no note `id`); each version 1 note is read with its paragraph ID
+/// as its note ID. Decoding rejects unknown fields, wrong types, non-UTC
+/// timestamps, notes for a different document, duplicate note IDs, and
+/// duplicate version 1 paragraph notes.
 final class DocumentNoteJsonCodec {
   const DocumentNoteJsonCodec();
 
-  static const int currentSchemaVersion = 1;
+  static const int currentSchemaVersion = 2;
 
   static const Set<String> _collectionKeys = <String>{
     'schemaVersion',
     'documentId',
     'notes',
   };
-  static const Set<String> _noteKeys = <String>{
+  static const Set<String> _noteV2Keys = <String>{
+    'id',
+    'paragraphId',
+    'text',
+    'createdAt',
+    'updatedAt',
+  };
+  static const Set<String> _noteV1Keys = <String>{
     'paragraphId',
     'text',
     'createdAt',
@@ -46,6 +58,7 @@ final class DocumentNoteJsonCodec {
       'notes': <Object?>[
         for (final note in notes)
           <String, Object?>{
+            'id': note.id,
             'paragraphId': note.paragraphId,
             'text': note.text,
             'createdAt': note.createdAt.toUtc().toIso8601String(),
@@ -68,7 +81,7 @@ final class DocumentNoteJsonCodec {
     if (schemaVersion is! int) {
       throw const InvalidDocumentException('schemaVersion must be an integer');
     }
-    if (schemaVersion != currentSchemaVersion) {
+    if (schemaVersion != 1 && schemaVersion != currentSchemaVersion) {
       throw UnsupportedDocumentSchemaException(
         foundVersion: schemaVersion,
         supportedVersion: currentSchemaVersion,
@@ -86,22 +99,53 @@ final class DocumentNoteJsonCodec {
       _required(root, 'notes', 'notes'),
       'notes.notes',
     );
+    return schemaVersion == 1
+        ? _decodeV1Notes(rawNotes)
+        : _decodeV2Notes(rawNotes);
+  }
+
+  List<DocumentNote> _decodeV1Notes(List<Object?> rawNotes) {
     final notes = <DocumentNote>[];
     final seenParagraphIds = <String>{};
     for (var i = 0; i < rawNotes.length; i++) {
       final context = 'notes.notes[$i]';
       final object = _object(rawNotes[i], context);
-      _requireOnlyKeys(object, _noteKeys, context);
+      _requireOnlyKeys(object, _noteV1Keys, context);
+      final paragraphId = _string(object, 'paragraphId', context);
+      if (!seenParagraphIds.add(paragraphId)) {
+        throw InvalidDocumentException(
+          'duplicate note for paragraph $paragraphId',
+        );
+      }
+      notes.add(
+        DocumentNote(
+          id: paragraphId,
+          paragraphId: paragraphId,
+          text: _string(object, 'text', context),
+          createdAt: _dateTime(object, 'createdAt', context),
+          updatedAt: _dateTime(object, 'updatedAt', context),
+        ),
+      );
+    }
+    return List<DocumentNote>.unmodifiable(notes);
+  }
+
+  List<DocumentNote> _decodeV2Notes(List<Object?> rawNotes) {
+    final notes = <DocumentNote>[];
+    final seenIds = <String>{};
+    for (var i = 0; i < rawNotes.length; i++) {
+      final context = 'notes.notes[$i]';
+      final object = _object(rawNotes[i], context);
+      _requireOnlyKeys(object, _noteV2Keys, context);
       final note = DocumentNote(
+        id: _string(object, 'id', context),
         paragraphId: _string(object, 'paragraphId', context),
         text: _string(object, 'text', context),
         createdAt: _dateTime(object, 'createdAt', context),
         updatedAt: _dateTime(object, 'updatedAt', context),
       );
-      if (!seenParagraphIds.add(note.paragraphId)) {
-        throw InvalidDocumentException(
-          'duplicate note for paragraph ${note.paragraphId}',
-        );
+      if (!seenIds.add(note.id)) {
+        throw InvalidDocumentException('duplicate note id: ${note.id}');
       }
       notes.add(note);
     }

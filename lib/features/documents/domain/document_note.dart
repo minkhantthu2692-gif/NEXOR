@@ -3,16 +3,19 @@ import 'document_validation.dart';
 
 /// A reader's note attached to one paragraph of a document.
 ///
-/// Notes are stored apart from the canonical document JSON and are keyed by
-/// [paragraphId], so each paragraph has at most one note. [text] is trimmed,
-/// non-blank, and bounded to [maxTextLength] characters.
+/// Notes are stored apart from the canonical document JSON. Each note has its
+/// own non-blank [id] and names its paragraph with [paragraphId], so a
+/// paragraph can hold more than one note. [text] is trimmed, non-blank, and
+/// bounded to [maxTextLength] characters.
 final class DocumentNote {
   DocumentNote({
+    required String id,
     required String paragraphId,
     required String text,
     required DateTime createdAt,
     required DateTime updatedAt,
   }) : this._(
+          id: validateNonBlankDocumentValue(id, 'id'),
           paragraphId:
               validateNonBlankDocumentValue(paragraphId, 'paragraphId'),
           text: _validateText(text),
@@ -21,6 +24,7 @@ final class DocumentNote {
         );
 
   DocumentNote._({
+    required this.id,
     required this.paragraphId,
     required this.text,
     required this.createdAt,
@@ -35,6 +39,7 @@ final class DocumentNote {
 
   static const int maxTextLength = 2000;
 
+  final String id;
   final String paragraphId;
   final String text;
   final DateTime createdAt;
@@ -59,6 +64,7 @@ final class DocumentNote {
     DateTime? updatedAt,
   }) {
     return DocumentNote(
+      id: id,
       paragraphId: paragraphId,
       text: text ?? this.text,
       createdAt: createdAt ?? this.createdAt,
@@ -71,6 +77,7 @@ final class DocumentNote {
     return identical(this, other) ||
         other is DocumentNote &&
             runtimeType == other.runtimeType &&
+            id == other.id &&
             paragraphId == other.paragraphId &&
             text == other.text &&
             createdAt == other.createdAt &&
@@ -78,11 +85,11 @@ final class DocumentNote {
   }
 
   @override
-  int get hashCode => Object.hash(paragraphId, text, createdAt, updatedAt);
+  int get hashCode => Object.hash(id, paragraphId, text, createdAt, updatedAt);
 
   @override
   String toString() {
-    return 'DocumentNote(paragraphId: $paragraphId, text: $text, '
+    return 'DocumentNote(id: $id, paragraphId: $paragraphId, text: $text, '
         'createdAt: $createdAt, updatedAt: $updatedAt)';
   }
 }

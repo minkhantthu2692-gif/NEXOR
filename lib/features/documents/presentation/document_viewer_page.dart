@@ -41,12 +41,14 @@ class DocumentViewerPage extends StatefulWidget {
 
   static Key noteButtonKey(String paragraphId) =>
       ValueKey<String>('document-viewer-note-button-$paragraphId');
-  static Key noteCardKey(String paragraphId) =>
-      ValueKey<String>('document-viewer-note-$paragraphId');
+  static Key noteCardKey(String noteId) =>
+      ValueKey<String>('document-viewer-note-$noteId');
+  static Key noteEditButtonKey(String noteId) =>
+      ValueKey<String>('document-viewer-note-edit-$noteId');
   static const Key notesButtonKey = Key('document-viewer-notes-button');
   static const Key notesSheetKey = Key('document-viewer-notes-sheet');
-  static Key notesSheetItemKey(String paragraphId) =>
-      ValueKey<String>('document-viewer-notes-item-$paragraphId');
+  static Key notesSheetItemKey(String noteId) =>
+      ValueKey<String>('document-viewer-notes-item-$noteId');
 
   static const Key loadingViewKey = Key('document-viewer-loading');
   static const Key errorViewKey = Key('document-viewer-error');
@@ -103,7 +105,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
   bool _isRenaming = false;
   bool _isDeleting = false;
   bool _isSavingNote = false;
-  Map<String, DocumentNote> _notes = <String, DocumentNote>{};
+  List<DocumentNote> _notes = const <DocumentNote>[];
   int _noteToken = 0;
   final Map<String, GlobalKey> _sectionKeys = <String, GlobalKey>{};
   final Map<String, GlobalKey> _paragraphKeys = <String, GlobalKey>{};
@@ -145,7 +147,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       _isRenaming = false;
       _isDeleting = false;
       _isSavingNote = false;
-      _notes = <String, DocumentNote>{};
+      _notes = const <DocumentNote>[];
       _searchController.clear();
       _searchFocusNode.unfocus();
       _isSearchOpen = false;
@@ -242,9 +244,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       return;
     }
     setState(() {
-      _notes = <String, DocumentNote>{
-        for (final note in stored) note.paragraphId: note,
-      };
+      _notes = stored;
     });
   }
 
@@ -255,7 +255,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     setState(() {
       _isSearchOpen = false;
       _isSavingNote = false;
-      _notes = <String, DocumentNote>{};
+      _notes = const <DocumentNote>[];
       _searchQuery = '';
       _searchOccurrences = const <_SearchOccurrence>[];
       _currentMatchIndex = -1;
@@ -381,7 +381,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     }
   }
 
-  Future<void> _editNote(ParagraphBlock paragraph) async {
+  Future<void> _addNote(ParagraphBlock paragraph) async {
     final document = _document;
     final noteRepository = widget.documentNoteRepository;
     if (document == null ||
@@ -393,36 +393,86 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       return;
     }
 
-    final existing = _notes[paragraph.id];
     final result = await showDocumentNoteDialog(
       context,
-      initialText: existing?.text ?? '',
-      hasNote: existing != null,
+      initialText: '',
+      hasNote: false,
+    );
+    if (!mounted || result is! SaveDocumentNoteResult) {
+      return;
+    }
+
+    final editor = widget.documentNoteEditor ?? DocumentNoteEditor();
+    final List<DocumentNote> updated;
+    try {
+      updated = editor.add(
+        _notes,
+        paragraphId: paragraph.id,
+        text: result.text,
+      );
+    } on DocumentException catch (error) {
+      _showMessage(_describeNoteError(error));
+      return;
+    }
+    await _saveNotes(document, updated, successMessage: 'Note saved');
+  }
+
+  Future<void> _editNote(DocumentNote note) async {
+    final document = _document;
+    final noteRepository = widget.documentNoteRepository;
+    if (document == null ||
+        noteRepository == null ||
+        _status != _ViewerStatus.ready ||
+        _isSavingNote ||
+        _isRenaming ||
+        _isDeleting) {
+      return;
+    }
+
+    final result = await showDocumentNoteDialog(
+      context,
+      initialText: note.text,
+      hasNote: true,
     );
     if (!mounted || result == null) {
       return;
     }
 
     final editor = widget.documentNoteEditor ?? DocumentNoteEditor();
-    final current = _notes.values.toList(growable: false);
     final List<DocumentNote> updated;
     try {
       updated = switch (result) {
-        SaveDocumentNoteResult(:final text) => editor.save(
-            current,
-            paragraphId: paragraph.id,
+        SaveDocumentNoteResult(:final text) => editor.update(
+            _notes,
+            noteId: note.id,
             text: text,
           ),
         DeleteDocumentNoteResult() => editor.remove(
-            current,
-            paragraphId: paragraph.id,
+            _notes,
+            noteId: note.id,
           ),
       };
     } on DocumentException catch (error) {
       _showMessage(_describeNoteError(error));
       return;
     }
+    await _saveNotes(
+      document,
+      updated,
+      successMessage:
+          result is DeleteDocumentNoteResult ? 'Note removed' : 'Note saved',
+    );
+  }
 
+  Future<void> _saveNotes(
+    Document document,
+    List<DocumentNote> updated, {
+    required String successMessage,
+  }) async {
+    final noteRepository = widget.documentNoteRepository;
+    if (noteRepository == null) {
+      return;
+    }
     final token = ++_noteToken;
     setState(() => _isSavingNote = true);
     try {
@@ -442,13 +492,9 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     }
     setState(() {
       _isSavingNote = false;
-      _notes = <String, DocumentNote>{
-        for (final note in updated) note.paragraphId: note,
-      };
+      _notes = updated;
     });
-    _showMessage(
-      result is DeleteDocumentNoteResult ? 'Note removed' : 'Note saved',
-    );
+    _showMessage(successMessage);
   }
 
   Future<void> _openContents() async {
@@ -1136,9 +1182,12 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
                     notes: _notes,
                     noteActionsEnabled:
                         widget.documentNoteRepository != null && !_isSavingNote,
+                    onAddNote: widget.documentNoteRepository == null
+                        ? null
+                        : (paragraph) => unawaited(_addNote(paragraph)),
                     onEditNote: widget.documentNoteRepository == null
                         ? null
-                        : (paragraph) => unawaited(_editNote(paragraph)),
+                        : (note) => unawaited(_editNote(note)),
                   ),
                 ),
                 if (pageTargets.length > 1)
@@ -1284,6 +1333,7 @@ class _ViewerContent extends StatelessWidget {
     required this.columnKey,
     required this.notes,
     required this.noteActionsEnabled,
+    required this.onAddNote,
     required this.onEditNote,
   });
 
@@ -1295,13 +1345,18 @@ class _ViewerContent extends StatelessWidget {
   final _SearchOccurrence? currentSearchOccurrence;
   final double zoom;
   final GlobalKey columnKey;
-  final Map<String, DocumentNote> notes;
+  final List<DocumentNote> notes;
   final bool noteActionsEnabled;
-  final ValueChanged<ParagraphBlock>? onEditNote;
+  final ValueChanged<ParagraphBlock>? onAddNote;
+  final ValueChanged<DocumentNote>? onEditNote;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final notesByParagraph = <String, List<DocumentNote>>{};
+    for (final note in notes) {
+      (notesByParagraph[note.paragraphId] ??= <DocumentNote>[]).add(note);
+    }
     final colorScheme = theme.colorScheme;
     final metadata = document.metadata;
     final provenance = document.provenance;
@@ -1383,8 +1438,9 @@ class _ViewerContent extends StatelessWidget {
                       paragraphKeys: paragraphKeys,
                       searchQuery: searchQuery,
                       currentSearchOccurrence: currentSearchOccurrence,
-                      notes: notes,
+                      notes: notesByParagraph,
                       noteActionsEnabled: noteActionsEnabled,
+                      onAddNote: onAddNote,
                       onEditNote: onEditNote,
                     ),
                   ],
@@ -1406,6 +1462,7 @@ class _SectionView extends StatelessWidget {
     required this.currentSearchOccurrence,
     required this.notes,
     required this.noteActionsEnabled,
+    required this.onAddNote,
     required this.onEditNote,
   });
 
@@ -1413,9 +1470,10 @@ class _SectionView extends StatelessWidget {
   final Map<String, GlobalKey> paragraphKeys;
   final String searchQuery;
   final _SearchOccurrence? currentSearchOccurrence;
-  final Map<String, DocumentNote> notes;
+  final Map<String, List<DocumentNote>> notes;
   final bool noteActionsEnabled;
-  final ValueChanged<ParagraphBlock>? onEditNote;
+  final ValueChanged<ParagraphBlock>? onAddNote;
+  final ValueChanged<DocumentNote>? onEditNote;
 
   @override
   Widget build(BuildContext context) {
@@ -1449,8 +1507,9 @@ class _SectionView extends StatelessWidget {
                 currentSearchOccurrence?.paragraphId == paragraphs[index].id
                     ? currentSearchOccurrence?.rangeIndex
                     : null,
-            note: notes[paragraphs[index].id],
+            notes: notes[paragraphs[index].id] ?? const <DocumentNote>[],
             noteActionsEnabled: noteActionsEnabled,
+            onAddNote: onAddNote,
             onEditNote: onEditNote,
           ),
         ],
@@ -1465,17 +1524,19 @@ class _ParagraphView extends StatelessWidget {
     required this.paragraph,
     required this.searchQuery,
     required this.currentMatchRangeIndex,
-    required this.note,
+    required this.notes,
     required this.noteActionsEnabled,
+    required this.onAddNote,
     required this.onEditNote,
   });
 
   final ParagraphBlock paragraph;
   final String searchQuery;
   final int? currentMatchRangeIndex;
-  final DocumentNote? note;
+  final List<DocumentNote> notes;
   final bool noteActionsEnabled;
-  final ValueChanged<ParagraphBlock>? onEditNote;
+  final ValueChanged<ParagraphBlock>? onAddNote;
+  final ValueChanged<DocumentNote>? onEditNote;
 
   @override
   Widget build(BuildContext context) {
@@ -1528,9 +1589,9 @@ class _ParagraphView extends StatelessWidget {
       );
     }
 
-    final note = this.note;
+    final onAddNote = this.onAddNote;
     final onEditNote = this.onEditNote;
-    if (note == null && onEditNote == null) {
+    if (notes.isEmpty && onAddNote == null) {
       return body;
     }
 
@@ -1538,25 +1599,24 @@ class _ParagraphView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         body,
-        if (note != null) ...<Widget>[
+        for (final note in notes) ...<Widget>[
           const SizedBox(height: NexorSpacing.sm),
-          _ParagraphNoteCard(paragraphId: paragraph.id, note: note),
+          _ParagraphNoteCard(
+            note: note,
+            enabled: noteActionsEnabled,
+            onEdit: onEditNote == null ? null : () => onEditNote(note),
+          ),
         ],
-        if (onEditNote != null)
+        if (onAddNote != null)
           Align(
             alignment: Alignment.centerRight,
             child: IconButton(
               key: DocumentViewerPage.noteButtonKey(paragraph.id),
-              tooltip: note == null ? 'Add note' : 'Edit note',
-              onPressed:
-                  noteActionsEnabled ? () => onEditNote(paragraph) : null,
+              tooltip: 'Add note',
+              onPressed: noteActionsEnabled ? () => onAddNote(paragraph) : null,
               visualDensity: VisualDensity.compact,
               iconSize: 20,
-              icon: Icon(
-                note == null
-                    ? Icons.note_add_outlined
-                    : Icons.sticky_note_2_outlined,
-              ),
+              icon: const Icon(Icons.note_add_outlined),
             ),
           ),
       ],
@@ -1565,29 +1625,43 @@ class _ParagraphView extends StatelessWidget {
 }
 
 class _ParagraphNoteCard extends StatelessWidget {
-  const _ParagraphNoteCard({required this.paragraphId, required this.note});
+  const _ParagraphNoteCard({
+    required this.note,
+    required this.enabled,
+    required this.onEdit,
+  });
 
-  final String paragraphId;
   final DocumentNote note;
+  final bool enabled;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final onEdit = this.onEdit;
     return Card(
-      key: DocumentViewerPage.noteCardKey(paragraphId),
+      key: DocumentViewerPage.noteCardKey(note.id),
       margin: EdgeInsets.zero,
       elevation: 0,
       color: colorScheme.tertiaryContainer,
       child: Padding(
-        padding: const EdgeInsets.all(NexorSpacing.md),
+        padding: const EdgeInsets.fromLTRB(
+          NexorSpacing.md,
+          NexorSpacing.md,
+          NexorSpacing.xs,
+          NexorSpacing.md,
+        ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              Icons.sticky_note_2_outlined,
-              size: 18,
-              color: colorScheme.onTertiaryContainer,
+            Padding(
+              padding: const EdgeInsets.only(top: NexorSpacing.xxs),
+              child: Icon(
+                Icons.sticky_note_2_outlined,
+                size: 18,
+                color: colorScheme.onTertiaryContainer,
+              ),
             ),
             const SizedBox(width: NexorSpacing.sm),
             Expanded(
@@ -1610,6 +1684,16 @@ class _ParagraphNoteCard extends StatelessWidget {
                 ],
               ),
             ),
+            if (onEdit != null)
+              IconButton(
+                key: DocumentViewerPage.noteEditButtonKey(note.id),
+                tooltip: 'Edit note',
+                onPressed: enabled ? onEdit : null,
+                visualDensity: VisualDensity.compact,
+                iconSize: 20,
+                color: colorScheme.onTertiaryContainer,
+                icon: const Icon(Icons.edit_outlined),
+              ),
           ],
         ),
       ),
@@ -1946,9 +2030,7 @@ class _NotesOverviewSheet extends StatelessWidget {
               itemBuilder: (context, index) {
                 final entry = entries[index];
                 return ListTile(
-                  key: DocumentViewerPage.notesSheetItemKey(
-                    entry.paragraph.id,
-                  ),
+                  key: DocumentViewerPage.notesSheetItemKey(entry.note.id),
                   leading: Icon(
                     Icons.sticky_note_2_outlined,
                     color: colorScheme.tertiary,
@@ -1983,16 +2065,17 @@ class _NoteOverviewEntry {
 
 List<_NoteOverviewEntry> _noteOverviewEntries(
   Document document,
-  Map<String, DocumentNote> notes,
+  List<DocumentNote> notes,
 ) {
-  return <_NoteOverviewEntry>[
-    for (final paragraph in _visibleParagraphs(document.sections))
-      if (notes[paragraph.id] != null)
-        _NoteOverviewEntry(
-          paragraph: paragraph,
-          note: notes[paragraph.id]!,
-        ),
-  ];
+  final entries = <_NoteOverviewEntry>[];
+  for (final paragraph in _visibleParagraphs(document.sections)) {
+    for (final note in notes) {
+      if (note.paragraphId == paragraph.id) {
+        entries.add(_NoteOverviewEntry(paragraph: paragraph, note: note));
+      }
+    }
+  }
+  return entries;
 }
 
 class _ViewerPageTarget {

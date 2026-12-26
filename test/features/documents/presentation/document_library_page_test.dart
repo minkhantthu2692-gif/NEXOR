@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:universal_document_studio/design_system/design_system.dart';
 import 'package:universal_document_studio/features/documents/application/document_library_controller.dart';
+import 'package:universal_document_studio/features/documents/application/document_note_editor.dart';
 import 'package:universal_document_studio/features/documents/application/document_renamer.dart';
 import 'package:universal_document_studio/features/documents/application/new_document_factory.dart';
 import 'package:universal_document_studio/features/documents/domain/document.dart';
@@ -252,6 +253,7 @@ Future<void> _pumpLibrary(
   NewDocumentFactory? newDocumentFactory,
   DocumentRenamer? documentRenamer,
   DocumentNoteRepository? documentNoteRepository,
+  DocumentNoteEditor? documentNoteEditor,
 }) async {
   tester.view.physicalSize = const Size(800, 1200);
   tester.view.devicePixelRatio = 1.0;
@@ -267,6 +269,7 @@ Future<void> _pumpLibrary(
           newDocumentFactory: newDocumentFactory,
           documentRenamer: documentRenamer,
           documentNoteRepository: documentNoteRepository,
+          documentNoteEditor: documentNoteEditor,
         ),
       ),
     ),
@@ -382,16 +385,28 @@ Future<void> _openSearch(WidgetTester tester) async {
 final _noteCreatedAt = DateTime.utc(2026, 12, 26, 9);
 
 DocumentNote _note(
+  String id,
   String paragraphId,
   String text, {
   DateTime? createdAt,
   DateTime? updatedAt,
 }) {
   return DocumentNote(
+    id: id,
     paragraphId: paragraphId,
     text: text,
     createdAt: createdAt ?? _noteCreatedAt,
     updatedAt: updatedAt ?? _noteCreatedAt,
+  );
+}
+
+DocumentNoteEditor _noteEditor({
+  List<String> ids = const <String>['note-1', 'note-2'],
+}) {
+  var index = 0;
+  return DocumentNoteEditor(
+    clock: () => DateTime.utc(2026, 12, 26, 10),
+    idGenerator: (_) => ids[index++ % ids.length],
   );
 }
 
@@ -400,6 +415,11 @@ Future<void> _openNoteDialog(
   String paragraphId,
 ) async {
   await tester.tap(find.byKey(DocumentViewerPage.noteButtonKey(paragraphId)));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openEditNoteDialog(WidgetTester tester, String noteId) async {
+  await tester.tap(find.byKey(DocumentViewerPage.noteEditButtonKey(noteId)));
   await tester.pumpAndSettle();
 }
 
@@ -3479,6 +3499,7 @@ void main() {
       tester,
       controller,
       documentNoteRepository: noteRepository,
+      documentNoteEditor: _noteEditor(),
     );
     await _settle(tester);
     await _openDocumentCard(tester, 'doc-notes');
@@ -3487,7 +3508,7 @@ void main() {
     expect(noteRepository.readCalls, <String>['doc-notes']);
     expect(find.byTooltip('Add note'), findsOneWidget);
     expect(
-      find.byKey(DocumentViewerPage.noteCardKey('block-doc-notes')),
+      find.byKey(DocumentViewerPage.noteCardKey('note-1')),
       findsNothing,
     );
 
@@ -3498,22 +3519,28 @@ void main() {
 
     expect(find.byType(AlertDialog), findsNothing);
     expect(
-      find.byKey(DocumentViewerPage.noteCardKey('block-doc-notes')),
+      find.byKey(DocumentViewerPage.noteCardKey('note-1')),
       findsOneWidget,
     );
     expect(find.text('Check this figure'), findsOneWidget);
     expect(find.text('Note'), findsOneWidget);
     expect(find.text('Note saved'), findsOneWidget);
     expect(find.byTooltip('Edit note'), findsOneWidget);
+    expect(
+      find.byKey(DocumentViewerPage.noteEditButtonKey('note-1')),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Add note'), findsOneWidget);
     expect(noteRepository.writeDocumentIds, <String>['doc-notes']);
     final created = noteRepository.writeCalls.single.single;
+    expect(created.id, 'note-1');
     expect(created.paragraphId, 'block-doc-notes');
     expect(created.text, 'Check this figure');
     expect(created.createdAt.isUtc, isTrue);
     expect(created.updatedAt, created.createdAt);
     expect(repository.updateCalls, isEmpty);
 
-    await _openNoteDialog(tester, 'block-doc-notes');
+    await _openEditNoteDialog(tester, 'note-1');
     expect(find.text('Edit note'), findsWidgets);
     expect(find.byKey(DocumentNoteDialog.deleteButtonKey), findsOneWidget);
     final field = tester.widget<EditableText>(
@@ -3528,6 +3555,8 @@ void main() {
     expect(find.text('Revised note'), findsOneWidget);
     expect(find.text('Check this figure'), findsNothing);
     final edited = noteRepository.writeCalls.last.single;
+    expect(edited.id, 'note-1');
+    expect(edited.paragraphId, 'block-doc-notes');
     expect(edited.text, 'Revised note');
     expect(edited.createdAt, created.createdAt);
     expect(edited.updatedAt.isBefore(edited.createdAt), isFalse);
@@ -3566,7 +3595,7 @@ void main() {
 
     expect(find.byType(AlertDialog), findsNothing);
     expect(
-      find.byKey(DocumentViewerPage.noteCardKey('block-doc-notes')),
+      find.byKey(DocumentViewerPage.noteCardKey('note-1')),
       findsNothing,
     );
     expect(noteRepository.writeCalls, isEmpty);
@@ -3579,7 +3608,7 @@ void main() {
     final noteRepository = _FakeDocumentNoteRepository(
       notes: <String, List<DocumentNote>>{
         'doc-notes': <DocumentNote>[
-          _note('block-doc-notes', 'Saved note'),
+          _note('note-saved', 'block-doc-notes', 'Saved note'),
         ],
       },
     );
@@ -3599,16 +3628,17 @@ void main() {
     expect(find.text('Saved note'), findsOneWidget);
     expect(find.byTooltip('Edit note'), findsOneWidget);
 
-    await _openNoteDialog(tester, 'block-doc-notes');
+    await _openEditNoteDialog(tester, 'note-saved');
     await tester.tap(find.byKey(DocumentNoteDialog.deleteButtonKey));
     await tester.pumpAndSettle();
 
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.text('Saved note'), findsNothing);
     expect(
-      find.byKey(DocumentViewerPage.noteCardKey('block-doc-notes')),
+      find.byKey(DocumentViewerPage.noteCardKey('note-saved')),
       findsNothing,
     );
+    expect(find.byTooltip('Edit note'), findsNothing);
     expect(find.byTooltip('Add note'), findsOneWidget);
     expect(find.text('Note removed'), findsOneWidget);
     expect(noteRepository.writeCalls.last, isEmpty);
@@ -3651,7 +3681,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.byKey(DocumentViewerPage.noteCardKey('block-doc-notes')),
+      find.byKey(DocumentViewerPage.noteCardKey('note-1')),
       findsNothing,
     );
     expect(find.text('Will not be saved'), findsNothing);
@@ -3723,7 +3753,7 @@ void main() {
     final noteRepository = _FakeDocumentNoteRepository(
       notes: <String, List<DocumentNote>>{
         'doc-notes': <DocumentNote>[
-          _note('block-doc-notes', 'Saved note'),
+          _note('note-saved', 'block-doc-notes', 'Saved note'),
         ],
       },
     );
@@ -3767,8 +3797,8 @@ void main() {
     final noteRepository = _FakeDocumentNoteRepository(
       notes: <String, List<DocumentNote>>{
         'doc-notes': <DocumentNote>[
-          _note('sec-b-block-5', 'Note on beta'),
-          _note('sec-a-block-2', 'Note on alpha'),
+          _note('note-beta', 'sec-b-block-5', 'Note on beta'),
+          _note('note-alpha', 'sec-a-block-2', 'Note on alpha'),
         ],
       },
     );
@@ -3817,11 +3847,11 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.byKey(DocumentViewerPage.notesSheetItemKey('sec-a-block-2')),
+      find.byKey(DocumentViewerPage.notesSheetItemKey('note-alpha')),
       findsOneWidget,
     );
     expect(
-      find.byKey(DocumentViewerPage.notesSheetItemKey('sec-b-block-5')),
+      find.byKey(DocumentViewerPage.notesSheetItemKey('note-beta')),
       findsOneWidget,
     );
     final scrollable = tester.state<ScrollableState>(
@@ -3838,7 +3868,7 @@ void main() {
     expect(beforeTop, greaterThan(1200));
 
     await tester.tap(
-      find.byKey(DocumentViewerPage.notesSheetItemKey('sec-b-block-5')),
+      find.byKey(DocumentViewerPage.notesSheetItemKey('note-beta')),
     );
     await tester.pumpAndSettle();
 
@@ -3849,7 +3879,7 @@ void main() {
     expect(afterTop, greaterThanOrEqualTo(0));
     expect(afterTop, lessThan(400));
     expect(
-      find.byKey(DocumentViewerPage.noteCardKey('sec-b-block-5')),
+      find.byKey(DocumentViewerPage.noteCardKey('note-beta')),
       findsOneWidget,
     );
     expect(repository.updateCalls, isEmpty);
@@ -3872,6 +3902,7 @@ void main() {
       tester,
       controller,
       documentNoteRepository: noteRepository,
+      documentNoteEditor: _noteEditor(),
     );
     await _settle(tester);
     await _openDocumentCard(tester, 'doc-notes');
@@ -3898,10 +3929,172 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(DocumentViewerPage.notesSheetKey), findsNothing);
 
-    await _openNoteDialog(tester, 'block-doc-notes');
+    await _openEditNoteDialog(tester, 'note-1');
     await tester.tap(find.byKey(DocumentNoteDialog.deleteButtonKey));
     await tester.pumpAndSettle();
 
     expect(find.byKey(DocumentViewerPage.notesButtonKey), findsNothing);
+  });
+
+  testWidgets('adds a second note to the same paragraph and keeps both', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[_document('doc-notes', title: 'Annotated Notes')],
+    );
+    final noteRepository = _FakeDocumentNoteRepository();
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentNoteRepository: noteRepository,
+      documentNoteEditor: _noteEditor(),
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-notes');
+    await _settle(tester);
+
+    await _openNoteDialog(tester, 'block-doc-notes');
+    await _submitNote(tester, 'First idea');
+    await _openNoteDialog(tester, 'block-doc-notes');
+    await _submitNote(tester, 'Second idea');
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(
+      find.byKey(DocumentViewerPage.noteCardKey('note-1')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(DocumentViewerPage.noteCardKey('note-2')),
+      findsOneWidget,
+    );
+    expect(find.text('First idea'), findsOneWidget);
+    expect(find.text('Second idea'), findsOneWidget);
+    expect(find.text('Note'), findsNWidgets(2));
+    expect(
+      find.byKey(DocumentViewerPage.noteEditButtonKey('note-1')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(DocumentViewerPage.noteEditButtonKey('note-2')),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Add note'), findsOneWidget);
+    final stored = noteRepository.writeCalls.last;
+    expect(stored.map((note) => note.id), <String>['note-1', 'note-2']);
+    expect(
+      stored.map((note) => note.paragraphId),
+      <String>['block-doc-notes', 'block-doc-notes'],
+    );
+    expect(stored.map((note) => note.text), <String>[
+      'First idea',
+      'Second idea',
+    ]);
+    expect(repository.updateCalls, isEmpty);
+
+    await _openNotesOverview(tester);
+    final sheet = find.byKey(DocumentViewerPage.notesSheetKey);
+    expect(find.text('2 notes'), findsOneWidget);
+    expect(
+      find.byKey(DocumentViewerPage.notesSheetItemKey('note-1')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(DocumentViewerPage.notesSheetItemKey('note-2')),
+      findsOneWidget,
+    );
+    final first = find.descendant(of: sheet, matching: find.text('First idea'));
+    final second = find.descendant(
+      of: sheet,
+      matching: find.text('Second idea'),
+    );
+    expect(
+      tester.getTopLeft(first).dy,
+      lessThan(tester.getTopLeft(second).dy),
+    );
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('edits or deletes one of several notes on the same paragraph',
+      (tester) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[_document('doc-notes', title: 'Annotated Notes')],
+    );
+    final noteRepository = _FakeDocumentNoteRepository(
+      notes: <String, List<DocumentNote>>{
+        'doc-notes': <DocumentNote>[
+          _note('note-1', 'block-doc-notes', 'First note'),
+          _note('note-2', 'block-doc-notes', 'Second note'),
+        ],
+      },
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentNoteRepository: noteRepository,
+      documentNoteEditor: _noteEditor(ids: <String>['note-3']),
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-notes');
+    await _settle(tester);
+
+    expect(find.text('First note'), findsOneWidget);
+    expect(find.text('Second note'), findsOneWidget);
+
+    await _openEditNoteDialog(tester, 'note-1');
+    final field = tester.widget<EditableText>(
+      find.descendant(
+        of: find.byKey(DocumentNoteDialog.textFieldKey),
+        matching: find.byType(EditableText),
+      ),
+    );
+    expect(field.controller.text, 'First note');
+    await _submitNote(tester, 'First revised');
+
+    expect(find.text('First revised'), findsOneWidget);
+    expect(find.text('First note'), findsNothing);
+    expect(find.text('Second note'), findsOneWidget);
+    final edited = noteRepository.writeCalls.last;
+    expect(edited.map((note) => note.id), <String>['note-1', 'note-2']);
+    expect(edited.first.text, 'First revised');
+    expect(edited.last, _note('note-2', 'block-doc-notes', 'Second note'));
+
+    await _openEditNoteDialog(tester, 'note-1');
+    await tester.tap(find.byKey(DocumentNoteDialog.deleteButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(DocumentViewerPage.noteCardKey('note-1')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(DocumentViewerPage.noteCardKey('note-2')),
+      findsOneWidget,
+    );
+    expect(find.text('First revised'), findsNothing);
+    expect(find.text('Second note'), findsOneWidget);
+    final remaining = noteRepository.writeCalls.last;
+    expect(remaining.map((note) => note.id), <String>['note-2']);
+    expect(remaining.single, _note('note-2', 'block-doc-notes', 'Second note'));
+
+    await _openNotesOverview(tester);
+    expect(find.text('1 note'), findsOneWidget);
+    expect(
+      find.byKey(DocumentViewerPage.notesSheetItemKey('note-1')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(DocumentViewerPage.notesSheetItemKey('note-2')),
+      findsOneWidget,
+    );
+    expect(repository.updateCalls, isEmpty);
   });
 }

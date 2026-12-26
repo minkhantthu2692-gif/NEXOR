@@ -11,10 +11,12 @@ final _updatedAt = DateTime.utc(2026, 12, 26, 10);
 const _documentId = 'doc-1';
 
 DocumentNote _note({
+  String id = 'note-1',
   String paragraphId = 'block-1',
   String text = 'Check this figure',
 }) {
   return DocumentNote(
+    id: id,
     paragraphId: paragraphId,
     text: text,
     createdAt: _createdAt,
@@ -22,23 +24,31 @@ DocumentNote _note({
   );
 }
 
+Map<String, Object?> _noteJson({
+  String id = 'note-1',
+  String paragraphId = 'block-1',
+  String text = 'Check this figure',
+  String createdAt = '2026-12-26T09:00:00.000Z',
+  String updatedAt = '2026-12-26T10:00:00.000Z',
+}) {
+  return <String, Object?>{
+    'id': id,
+    'paragraphId': paragraphId,
+    'text': text,
+    'createdAt': createdAt,
+    'updatedAt': updatedAt,
+  };
+}
+
 Map<String, Object?> _payload({
-  int schemaVersion = 1,
+  int schemaVersion = 2,
   String documentId = _documentId,
   List<Map<String, Object?>>? notes,
 }) {
   return <String, Object?>{
     'schemaVersion': schemaVersion,
     'documentId': documentId,
-    'notes': notes ??
-        <Map<String, Object?>>[
-          <String, Object?>{
-            'paragraphId': 'block-1',
-            'text': 'Check this figure',
-            'createdAt': _createdAt.toIso8601String(),
-            'updatedAt': _updatedAt.toIso8601String(),
-          },
-        ],
+    'notes': notes ?? <Map<String, Object?>>[_noteJson()],
   };
 }
 
@@ -54,10 +64,11 @@ Matcher _invalidNotePayload([String? fragment]) {
 
 void main() {
   group('DocumentNoteJsonCodec', () {
-    test('encodes and decodes notes round-trip', () {
+    test('encodes and decodes version 2 notes round-trip', () {
       final notes = <DocumentNote>[
         _note(),
-        _note(paragraphId: 'block-2', text: 'Second note'),
+        _note(id: 'note-2', text: 'Second note'),
+        _note(id: 'note-3', paragraphId: 'block-2', text: 'Other paragraph'),
       ];
 
       final encoded = _codec.encode(documentId: _documentId, notes: notes);
@@ -67,8 +78,9 @@ void main() {
         payload['schemaVersion'],
         DocumentNoteJsonCodec.currentSchemaVersion,
       );
+      expect(DocumentNoteJsonCodec.currentSchemaVersion, 2);
       expect(payload['documentId'], _documentId);
-      expect(payload['notes'], hasLength(2));
+      expect(payload['notes'], hasLength(3));
       final decoded = _codec.decode(encoded, documentId: _documentId);
       expect(decoded, notes);
     });
@@ -99,16 +111,16 @@ void main() {
       );
       expect(
         () => _codec.decode(
-          jsonEncode(_payload(schemaVersion: 2)),
+          jsonEncode(_payload(schemaVersion: 3)),
           documentId: _documentId,
         ),
         throwsA(
           isA<UnsupportedDocumentSchemaException>()
-              .having((error) => error.foundVersion, 'foundVersion', 2)
-              .having((error) => error.supportedVersion, 'supportedVersion', 1),
+              .having((error) => error.foundVersion, 'foundVersion', 3)
+              .having((error) => error.supportedVersion, 'supportedVersion', 2),
         ),
       );
-      final stringVersion = _payload()..['schemaVersion'] = '1';
+      final stringVersion = _payload()..['schemaVersion'] = '2';
       expect(
         () => _codec.decode(
           jsonEncode(stringVersion),
@@ -118,7 +130,7 @@ void main() {
       );
     });
 
-    test('rejects unknown and missing fields', () {
+    test('rejects unknown and missing fields in version 2 payloads', () {
       final withUnknownField = _payload()..['extra'] = true;
 
       expect(
@@ -131,13 +143,7 @@ void main() {
 
       final noteWithUnknownField = _payload(
         notes: <Map<String, Object?>>[
-          <String, Object?>{
-            'paragraphId': 'block-1',
-            'text': 'Note',
-            'createdAt': _createdAt.toIso8601String(),
-            'updatedAt': _updatedAt.toIso8601String(),
-            'color': 'yellow',
-          },
+          <String, Object?>{..._noteJson(), 'color': 'yellow'},
         ],
       );
       expect(
@@ -146,6 +152,19 @@ void main() {
           documentId: _documentId,
         ),
         _invalidNotePayload('color'),
+      );
+
+      final missingId = _payload(
+        notes: <Map<String, Object?>>[
+          _noteJson()..remove('id'),
+        ],
+      );
+      expect(
+        () => _codec.decode(
+          jsonEncode(missingId),
+          documentId: _documentId,
+        ),
+        _invalidNotePayload('id'),
       );
 
       final missingNotes = _payload()..remove('notes');
@@ -158,7 +177,7 @@ void main() {
       );
     });
 
-    test('rejects notes for a different document and duplicate paragraphs', () {
+    test('rejects notes for a different document and duplicate note ids', () {
       expect(
         () => _codec.decode(
           jsonEncode(_payload(documentId: 'doc-2')),
@@ -169,6 +188,104 @@ void main() {
 
       final duplicate = _payload(
         notes: <Map<String, Object?>>[
+          _noteJson(
+            id: 'note-1',
+            text: 'First',
+          ),
+          _noteJson(
+            id: 'note-1',
+            text: 'Second',
+          ),
+        ],
+      );
+      expect(
+        () => _codec.decode(jsonEncode(duplicate), documentId: _documentId),
+        _invalidNotePayload('duplicate note id'),
+      );
+    });
+
+    test('rejects invalid note values in version 2 payloads', () {
+      Map<String, Object?> payloadWith(Map<String, Object?> note) {
+        return _payload(notes: <Map<String, Object?>>[note]);
+      }
+
+      expect(
+        () => _codec.decode(
+          jsonEncode(payloadWith(_noteJson(text: ' '))),
+          documentId: _documentId,
+        ),
+        _invalidNotePayload(),
+      );
+      expect(
+        () => _codec.decode(
+          jsonEncode(
+            payloadWith(_noteJson(createdAt: '2026-12-26T09:00:00')),
+          ),
+          documentId: _documentId,
+        ),
+        _invalidNotePayload('UTC'),
+      );
+      expect(
+        () => _codec.decode(
+          jsonEncode(
+            payloadWith(_noteJson(updatedAt: '2026-12-26T08:00:00.000Z')),
+          ),
+          documentId: _documentId,
+        ),
+        _invalidNotePayload(),
+      );
+      final numericId = payloadWith(_noteJson())..['notes'] = null;
+      numericId['notes'] = <Map<String, Object?>>[
+        <String, Object?>{
+          ..._noteJson(),
+          'id': 7,
+        },
+      ];
+      expect(
+        () => _codec.decode(
+          jsonEncode(numericId),
+          documentId: _documentId,
+        ),
+        _invalidNotePayload('id'),
+      );
+    });
+
+    test('decodes version 1 notes using the paragraph id as the note id', () {
+      final legacy = <String, Object?>{
+        'schemaVersion': 1,
+        'documentId': _documentId,
+        'notes': <Map<String, Object?>>[
+          <String, Object?>{
+            'paragraphId': 'block-1',
+            'text': 'Legacy note',
+            'createdAt': _createdAt.toIso8601String(),
+            'updatedAt': _updatedAt.toIso8601String(),
+          },
+        ],
+      };
+
+      final decoded =
+          _codec.decode(jsonEncode(legacy), documentId: _documentId);
+
+      expect(
+        decoded,
+        <DocumentNote>[
+          DocumentNote(
+            id: 'block-1',
+            paragraphId: 'block-1',
+            text: 'Legacy note',
+            createdAt: _createdAt,
+            updatedAt: _updatedAt,
+          ),
+        ],
+      );
+    });
+
+    test('keeps version 1 strictness for duplicate paragraphs and fields', () {
+      final duplicate = <String, Object?>{
+        'schemaVersion': 1,
+        'documentId': _documentId,
+        'notes': <Map<String, Object?>>[
           <String, Object?>{
             'paragraphId': 'block-1',
             'text': 'First',
@@ -182,81 +299,22 @@ void main() {
             'updatedAt': _updatedAt.toIso8601String(),
           },
         ],
-      );
+      };
       expect(
         () => _codec.decode(jsonEncode(duplicate), documentId: _documentId),
-        _invalidNotePayload('duplicate note'),
+        _invalidNotePayload('duplicate note for paragraph'),
       );
-    });
 
-    test('rejects invalid note values', () {
-      Map<String, Object?> strPayload(List<Map<String, Object?>> notes) {
-        return _payload(notes: notes);
-      }
-
+      final withId = <String, Object?>{
+        'schemaVersion': 1,
+        'documentId': _documentId,
+        'notes': <Map<String, Object?>>[
+          <String, Object?>{..._noteJson()},
+        ],
+      };
       expect(
-        () => _codec.decode(
-          jsonEncode(
-            strPayload(<Map<String, Object?>>[
-              <String, Object?>{
-                'paragraphId': 'block-1',
-                'text': ' ',
-                'createdAt': _createdAt.toIso8601String(),
-                'updatedAt': _updatedAt.toIso8601String(),
-              },
-            ]),
-          ),
-          documentId: _documentId,
-        ),
-        _invalidNotePayload(),
-      );
-      expect(
-        () => _codec.decode(
-          jsonEncode(
-            strPayload(<Map<String, Object?>>[
-              <String, Object?>{
-                'paragraphId': 'block-1',
-                'text': 'Note',
-                'createdAt': '2026-12-26T09:00:00',
-                'updatedAt': _updatedAt.toIso8601String(),
-              },
-            ]),
-          ),
-          documentId: _documentId,
-        ),
-        _invalidNotePayload('UTC'),
-      );
-      expect(
-        () => _codec.decode(
-          jsonEncode(
-            strPayload(<Map<String, Object?>>[
-              <String, Object?>{
-                'paragraphId': 'block-1',
-                'text': 'Note',
-                'createdAt': _createdAt.toIso8601String(),
-                'updatedAt': '2026-12-26T08:00:00.000Z',
-              },
-            ]),
-          ),
-          documentId: _documentId,
-        ),
-        _invalidNotePayload(),
-      );
-      expect(
-        () => _codec.decode(
-          jsonEncode(
-            strPayload(<Map<String, Object?>>[
-              <String, Object?>{
-                'paragraphId': 7,
-                'text': 'Note',
-                'createdAt': _createdAt.toIso8601String(),
-                'updatedAt': _updatedAt.toIso8601String(),
-              },
-            ]),
-          ),
-          documentId: _documentId,
-        ),
-        _invalidNotePayload('paragraphId'),
+        () => _codec.decode(jsonEncode(withId), documentId: _documentId),
+        _invalidNotePayload('unknown field "id"'),
       );
     });
   });

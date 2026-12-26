@@ -412,6 +412,11 @@ Future<void> _submitNote(WidgetTester tester, String text) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _openNotesOverview(WidgetTester tester) async {
+  await tester.tap(find.byKey(DocumentViewerPage.notesButtonKey));
+  await tester.pumpAndSettle();
+}
+
 double _scrollReadingProgress(ScrollableState scrollable) {
   final position = scrollable.position;
   if (position.maxScrollExtent <= 0) {
@@ -3705,6 +3710,8 @@ void main() {
       findsNothing,
     );
     expect(find.byTooltip('Add note'), findsNothing);
+    expect(find.byKey(DocumentViewerPage.notesButtonKey), findsNothing);
+    expect(find.byTooltip('Notes overview'), findsNothing);
   });
 
   testWidgets('deletes saved notes when the document is deleted', (
@@ -3741,5 +3748,160 @@ void main() {
     expect(find.byType(DocumentViewerPage), findsNothing);
     expect(find.text('Deleted "Annotated Notes"'), findsOneWidget);
     expect(find.text('No documents yet'), findsOneWidget);
+  });
+
+  testWidgets(
+      'lists notes in document order and jumps to the selected paragraph',
+      (tester) async {
+    final document = _document(
+      'doc-notes',
+      title: 'Annotated Notes',
+      sections: <DocumentSection>[
+        _longSection('sec-a', 'Alpha'),
+        _longSection('sec-b', 'Beta'),
+      ],
+    );
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[document],
+    );
+    final noteRepository = _FakeDocumentNoteRepository(
+      notes: <String, List<DocumentNote>>{
+        'doc-notes': <DocumentNote>[
+          _note('sec-b-block-5', 'Note on beta'),
+          _note('sec-a-block-2', 'Note on alpha'),
+        ],
+      },
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentNoteRepository: noteRepository,
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-notes');
+    await _settle(tester);
+
+    expect(find.byKey(DocumentViewerPage.notesButtonKey), findsOneWidget);
+    expect(find.byTooltip('Notes overview'), findsOneWidget);
+
+    await _openNotesOverview(tester);
+
+    final sheet = find.byKey(DocumentViewerPage.notesSheetKey);
+    expect(sheet, findsOneWidget);
+    expect(find.text('Notes'), findsOneWidget);
+    expect(find.text('2 notes'), findsOneWidget);
+    final alphaNote = find.descendant(
+      of: sheet,
+      matching: find.text('Note on alpha'),
+    );
+    final betaNote = find.descendant(
+      of: sheet,
+      matching: find.text('Note on beta'),
+    );
+    expect(alphaNote, findsOneWidget);
+    expect(betaNote, findsOneWidget);
+    expect(
+      tester.getTopLeft(alphaNote).dy,
+      lessThan(tester.getTopLeft(betaNote).dy),
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.text('Alpha paragraph 2')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.text('Beta paragraph 5')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(DocumentViewerPage.notesSheetItemKey('sec-a-block-2')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(DocumentViewerPage.notesSheetItemKey('sec-b-block-5')),
+      findsOneWidget,
+    );
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byKey(DocumentViewerPage.contentKey),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(scrollable.position.pixels, 0);
+    final target = find.byKey(
+      const ValueKey<String>('document-viewer-paragraph-sec-b-block-5'),
+    );
+    final beforeTop = tester.getTopLeft(target).dy;
+    expect(beforeTop, greaterThan(1200));
+
+    await tester.tap(
+      find.byKey(DocumentViewerPage.notesSheetItemKey('sec-b-block-5')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(DocumentViewerPage.notesSheetKey), findsNothing);
+    expect(scrollable.position.pixels, greaterThan(0));
+    final afterTop = tester.getTopLeft(target).dy;
+    expect(afterTop, lessThan(beforeTop));
+    expect(afterTop, greaterThanOrEqualTo(0));
+    expect(afterTop, lessThan(400));
+    expect(
+      find.byKey(DocumentViewerPage.noteCardKey('sec-b-block-5')),
+      findsOneWidget,
+    );
+    expect(repository.updateCalls, isEmpty);
+    expect(repository.deleteCalls, isEmpty);
+    expect(noteRepository.writeCalls, isEmpty);
+  });
+
+  testWidgets('shows the notes overview only while notes exist', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[_document('doc-notes', title: 'Annotated Notes')],
+    );
+    final noteRepository = _FakeDocumentNoteRepository();
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentNoteRepository: noteRepository,
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-notes');
+    await _settle(tester);
+
+    expect(find.byKey(DocumentViewerPage.notesButtonKey), findsNothing);
+
+    await _openNoteDialog(tester, 'block-doc-notes');
+    await _submitNote(tester, 'First note');
+
+    expect(find.byKey(DocumentViewerPage.notesButtonKey), findsOneWidget);
+    await _openNotesOverview(tester);
+
+    expect(find.text('1 note'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(DocumentViewerPage.notesSheetKey),
+        matching: find.text('First note'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.byKey(DocumentViewerPage.notesSheetKey), findsNothing);
+
+    await _openNoteDialog(tester, 'block-doc-notes');
+    await tester.tap(find.byKey(DocumentNoteDialog.deleteButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(DocumentViewerPage.notesButtonKey), findsNothing);
   });
 }

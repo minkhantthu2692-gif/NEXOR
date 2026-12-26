@@ -43,6 +43,10 @@ class DocumentViewerPage extends StatefulWidget {
       ValueKey<String>('document-viewer-note-button-$paragraphId');
   static Key noteCardKey(String paragraphId) =>
       ValueKey<String>('document-viewer-note-$paragraphId');
+  static const Key notesButtonKey = Key('document-viewer-notes-button');
+  static const Key notesSheetKey = Key('document-viewer-notes-sheet');
+  static Key notesSheetItemKey(String paragraphId) =>
+      ValueKey<String>('document-viewer-notes-item-$paragraphId');
 
   static const Key loadingViewKey = Key('document-viewer-loading');
   static const Key errorViewKey = Key('document-viewer-error');
@@ -479,6 +483,41 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     }
     await Scrollable.ensureVisible(
       sectionContext,
+      duration: NexorMotion.medium,
+      curve: NexorMotion.standard,
+      alignment: 0,
+    );
+    _refreshScrollState();
+  }
+
+  List<_NoteOverviewEntry> _noteEntries() {
+    final document = _document;
+    if (document == null || _status != _ViewerStatus.ready) {
+      return const <_NoteOverviewEntry>[];
+    }
+    return _noteOverviewEntries(document, _notes);
+  }
+
+  Future<void> _openNotes() async {
+    final entries = _noteEntries();
+    if (entries.isEmpty || _isSavingNote) {
+      return;
+    }
+
+    final selectedId = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => _NotesOverviewSheet(entries: entries),
+    );
+    if (!mounted || selectedId == null) {
+      return;
+    }
+    final paragraphContext = _paragraphKeys[selectedId]?.currentContext;
+    if (paragraphContext == null || !paragraphContext.mounted) {
+      return;
+    }
+    await Scrollable.ensureVisible(
+      paragraphContext,
       duration: NexorMotion.medium,
       curve: NexorMotion.standard,
       alignment: 0,
@@ -988,6 +1027,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
         document != null && _visibleParagraphs(document.sections).isNotEmpty;
     final hasContents =
         document != null && _visibleSections(document.sections).isNotEmpty;
+    final hasNotes = _noteEntries().isNotEmpty;
     final canMutate = widget.controller.status == DocumentLibraryStatus.ready &&
         !widget.controller.isMutating;
     return <Widget>[
@@ -1008,6 +1048,13 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
           icon: const Icon(Icons.toc),
         ),
       if (hasContents) _buildZoomAction(),
+      if (hasNotes)
+        IconButton(
+          key: DocumentViewerPage.notesButtonKey,
+          tooltip: 'Notes overview',
+          onPressed: _isSavingNote ? null : () => unawaited(_openNotes()),
+          icon: const Icon(Icons.sticky_note_2_outlined),
+        ),
       if (canMutate) ...[
         IconButton(
           key: DocumentViewerPage.renameButtonKey,
@@ -1850,6 +1897,102 @@ List<_SectionContentsEntry> _contentsEntries(List<DocumentSection> sections) {
     );
   }
   return entries;
+}
+
+class _NotesOverviewSheet extends StatelessWidget {
+  const _NotesOverviewSheet({required this.entries});
+
+  final List<_NoteOverviewEntry> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final countLabel =
+        entries.length == 1 ? '1 note' : '${entries.length} notes';
+
+    return SafeArea(
+      child: Column(
+        key: DocumentViewerPage.notesSheetKey,
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              NexorSpacing.xl,
+              NexorSpacing.sm,
+              NexorSpacing.xl,
+              NexorSpacing.sm,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text('Notes', style: theme.textTheme.titleLarge),
+                ),
+                Text(
+                  countLabel,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Flexible(
+            child: ListView.builder(
+              shrinkWrap: true,
+              padding: const EdgeInsets.only(bottom: NexorSpacing.lg),
+              itemCount: entries.length,
+              itemBuilder: (context, index) {
+                final entry = entries[index];
+                return ListTile(
+                  key: DocumentViewerPage.notesSheetItemKey(
+                    entry.paragraph.id,
+                  ),
+                  leading: Icon(
+                    Icons.sticky_note_2_outlined,
+                    color: colorScheme.tertiary,
+                  ),
+                  title: Text(
+                    entry.note.text,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    _paragraphText(entry.paragraph),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onTap: () => Navigator.of(context).pop(entry.paragraph.id),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NoteOverviewEntry {
+  const _NoteOverviewEntry({required this.paragraph, required this.note});
+
+  final ParagraphBlock paragraph;
+  final DocumentNote note;
+}
+
+List<_NoteOverviewEntry> _noteOverviewEntries(
+  Document document,
+  Map<String, DocumentNote> notes,
+) {
+  return <_NoteOverviewEntry>[
+    for (final paragraph in _visibleParagraphs(document.sections))
+      if (notes[paragraph.id] != null)
+        _NoteOverviewEntry(
+          paragraph: paragraph,
+          note: notes[paragraph.id]!,
+        ),
+  ];
 }
 
 class _ViewerPageTarget {

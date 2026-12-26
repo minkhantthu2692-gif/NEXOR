@@ -12,8 +12,12 @@ DocumentHighlight _highlight(String paragraphId) {
   return DocumentHighlight(paragraphId: paragraphId);
 }
 
+DocumentHighlight _range(String paragraphId, int start, int end) {
+  return DocumentHighlight(paragraphId: paragraphId, start: start, end: end);
+}
+
 Map<String, Object?> _payload({
-  int schemaVersion = 1,
+  int schemaVersion = 2,
   String documentId = _documentId,
   List<Object?>? highlights,
 }) {
@@ -39,10 +43,11 @@ Matcher _invalid([String? fragment]) {
 
 void main() {
   group('DocumentHighlightJsonCodec', () {
-    test('encodes and decodes highlights round-trip', () {
+    test('encodes and decodes whole and range highlights round-trip', () {
       final highlights = <DocumentHighlight>[
         _highlight('block-1'),
-        _highlight('block-2'),
+        _range('block-1', 2, 7),
+        _range('block-2', 0, 4),
       ];
 
       final encoded = _codec.encode(
@@ -55,11 +60,12 @@ void main() {
         payload['schemaVersion'],
         DocumentHighlightJsonCodec.currentSchemaVersion,
       );
-      expect(DocumentHighlightJsonCodec.currentSchemaVersion, 1);
+      expect(DocumentHighlightJsonCodec.currentSchemaVersion, 2);
       expect(payload['documentId'], _documentId);
       expect(payload['highlights'], <Object?>[
         <String, Object?>{'paragraphId': 'block-1'},
-        <String, Object?>{'paragraphId': 'block-2'},
+        <String, Object?>{'paragraphId': 'block-1', 'start': 2, 'end': 7},
+        <String, Object?>{'paragraphId': 'block-2', 'start': 0, 'end': 4},
       ]);
       expect(
         _codec.decode(encoded, documentId: _documentId),
@@ -91,22 +97,69 @@ void main() {
 
       expect(
         () => _codec.decode(
-          jsonEncode(_payload(schemaVersion: 2)),
+          jsonEncode(_payload(schemaVersion: 3)),
           documentId: _documentId,
         ),
         throwsA(
           isA<UnsupportedDocumentSchemaException>()
-              .having((error) => error.foundVersion, 'foundVersion', 2)
-              .having((error) => error.supportedVersion, 'supportedVersion', 1),
+              .having((error) => error.foundVersion, 'foundVersion', 3)
+              .having((error) => error.supportedVersion, 'supportedVersion', 2),
         ),
       );
-      final stringVersion = _payload()..['schemaVersion'] = '1';
+      final stringVersion = _payload()..['schemaVersion'] = '2';
       expect(
         () => _codec.decode(
           jsonEncode(stringVersion),
           documentId: _documentId,
         ),
         _invalid('schemaVersion'),
+      );
+    });
+
+    test('decodes version 1 whole-paragraph highlights', () {
+      final legacy = _payload(
+        schemaVersion: 1,
+        highlights: <Object?>[
+          <String, Object?>{'paragraphId': 'block-1'},
+          <String, Object?>{'paragraphId': 'block-2'},
+        ],
+      );
+
+      expect(
+        _codec.decode(jsonEncode(legacy), documentId: _documentId),
+        <DocumentHighlight>[
+          _highlight('block-1'),
+          _highlight('block-2'),
+        ],
+      );
+    });
+
+    test('keeps version 1 strictness for duplicates and fields', () {
+      final duplicate = _payload(
+        schemaVersion: 1,
+        highlights: <Object?>[
+          <String, Object?>{'paragraphId': 'block-1'},
+          <String, Object?>{'paragraphId': 'block-1'},
+        ],
+      );
+      expect(
+        () => _codec.decode(jsonEncode(duplicate), documentId: _documentId),
+        _invalid('duplicate highlight'),
+      );
+
+      final withRange = _payload(
+        schemaVersion: 1,
+        highlights: <Object?>[
+          <String, Object?>{
+            'paragraphId': 'block-1',
+            'start': 0,
+            'end': 2,
+          },
+        ],
+      );
+      expect(
+        () => _codec.decode(jsonEncode(withRange), documentId: _documentId),
+        _invalid('unknown field "start"'),
       );
     });
 
@@ -165,54 +218,128 @@ void main() {
         _invalid('different document'),
       );
 
-      final duplicate = _payload(
+      final duplicateWhole = _payload(
         highlights: <Object?>[
           <String, Object?>{'paragraphId': 'block-1'},
           <String, Object?>{'paragraphId': 'block-1'},
         ],
       );
       expect(
-        () => _codec.decode(jsonEncode(duplicate), documentId: _documentId),
+        () => _codec.decode(
+          jsonEncode(duplicateWhole),
+          documentId: _documentId,
+        ),
         _invalid('duplicate highlight'),
       );
-    });
 
-    test('rejects invalid highlight values', () {
-      final nonObjectItem = _payload(
-        highlights: <Object?>['block-1'],
+      final duplicateRange = _payload(
+        highlights: <Object?>[
+          <String, Object?>{'paragraphId': 'block-1', 'start': 0, 'end': 4},
+          <String, Object?>{'paragraphId': 'block-1', 'start': 0, 'end': 4},
+        ],
       );
       expect(
         () => _codec.decode(
-          jsonEncode(nonObjectItem),
+          jsonEncode(duplicateRange),
+          documentId: _documentId,
+        ),
+        _invalid('duplicate highlight'),
+      );
+
+      final wholeAndRange = _payload(
+        highlights: <Object?>[
+          <String, Object?>{'paragraphId': 'block-1'},
+          <String, Object?>{'paragraphId': 'block-1', 'start': 0, 'end': 4},
+          <String, Object?>{'paragraphId': 'block-1', 'start': 4, 'end': 6},
+        ],
+      );
+      expect(
+        _codec.decode(jsonEncode(wholeAndRange), documentId: _documentId),
+        <DocumentHighlight>[
+          _highlight('block-1'),
+          _range('block-1', 0, 4),
+          _range('block-1', 4, 6),
+        ],
+      );
+    });
+
+    test('rejects invalid highlight values and ranges', () {
+      Map<String, Object?> withItem(Object? item) {
+        return _payload(highlights: <Object?>[item]);
+      }
+
+      expect(
+        () => _codec.decode(
+          jsonEncode(withItem('block-1')),
           documentId: _documentId,
         ),
         _invalid('JSON object'),
       );
-
-      final nonStringParagraph = _payload(
-        highlights: <Object?>[
-          <String, Object?>{'paragraphId': 7},
-        ],
-      );
       expect(
         () => _codec.decode(
-          jsonEncode(nonStringParagraph),
+          jsonEncode(
+            withItem(<String, Object?>{'paragraphId': 7}),
+          ),
           documentId: _documentId,
         ),
         _invalid('paragraphId'),
       );
-
-      final blankParagraph = _payload(
-        highlights: <Object?>[
-          <String, Object?>{'paragraphId': '   '},
-        ],
-      );
       expect(
         () => _codec.decode(
-          jsonEncode(blankParagraph),
+          jsonEncode(
+            withItem(<String, Object?>{'paragraphId': '   '}),
+          ),
           documentId: _documentId,
         ),
         _invalid(),
+      );
+      expect(
+        () => _codec.decode(
+          jsonEncode(
+            withItem(<String, Object?>{'paragraphId': 'block-1', 'start': 0}),
+          ),
+          documentId: _documentId,
+        ),
+        _invalid('both'),
+      );
+      expect(
+        () => _codec.decode(
+          jsonEncode(
+            withItem(<String, Object?>{
+              'paragraphId': 'block-1',
+              'start': '0',
+              'end': 4,
+            }),
+          ),
+          documentId: _documentId,
+        ),
+        _invalid('integer'),
+      );
+      expect(
+        () => _codec.decode(
+          jsonEncode(
+            withItem(<String, Object?>{
+              'paragraphId': 'block-1',
+              'start': 4,
+              'end': 4,
+            }),
+          ),
+          documentId: _documentId,
+        ),
+        _invalid('greater'),
+      );
+      expect(
+        () => _codec.decode(
+          jsonEncode(
+            withItem(<String, Object?>{
+              'paragraphId': 'block-1',
+              'start': -1,
+              'end': 4,
+            }),
+          ),
+          documentId: _documentId,
+        ),
+        _invalid('start'),
       );
     });
   });

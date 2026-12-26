@@ -6,20 +6,29 @@ import '../domain/document_highlight.dart';
 /// Strict JSON codec for one document's saved highlights.
 ///
 /// The payload is versioned independently from the canonical document schema:
-/// `{"schemaVersion":1,"documentId":"...","highlights":[{"paragraphId":"..."}]}`.
-/// Decoding rejects unknown fields, wrong types, highlights for a different
-/// document, duplicate highlights, and blank paragraph IDs.
+/// `{"schemaVersion":2,"documentId":"...","highlights":[{"paragraphId":"..."},
+/// {"paragraphId":"...","start":0,"end":4}]}`.
+/// Version 2 allows text-range highlights (`start`/`end` in UTF-16 code units)
+/// next to whole-paragraph highlights. Decoding also accepts version 1 payloads
+/// (whole-paragraph highlights with `paragraphId` only). Decoding rejects
+/// unknown fields, wrong types, highlights for a different document, duplicate
+/// highlights (same paragraph and range), and invalid ranges.
 final class DocumentHighlightJsonCodec {
   const DocumentHighlightJsonCodec();
 
-  static const int currentSchemaVersion = 1;
+  static const int currentSchemaVersion = 2;
 
   static const Set<String> _collectionKeys = <String>{
     'schemaVersion',
     'documentId',
     'highlights',
   };
-  static const Set<String> _highlightKeys = <String>{'paragraphId'};
+  static const Set<String> _highlightV1Keys = <String>{'paragraphId'};
+  static const Set<String> _highlightV2Keys = <String>{
+    'paragraphId',
+    'start',
+    'end',
+  };
 
   String encode({
     required String documentId,
@@ -42,7 +51,11 @@ final class DocumentHighlightJsonCodec {
       'documentId': documentId,
       'highlights': <Object?>[
         for (final highlight in highlights)
-          <String, Object?>{'paragraphId': highlight.paragraphId},
+          <String, Object?>{
+            'paragraphId': highlight.paragraphId,
+            if (highlight.isRange) 'start': highlight.start,
+            if (highlight.isRange) 'end': highlight.end,
+          },
       ],
     };
   }
@@ -60,7 +73,7 @@ final class DocumentHighlightJsonCodec {
     if (schemaVersion is! int) {
       throw const InvalidDocumentException('schemaVersion must be an integer');
     }
-    if (schemaVersion != currentSchemaVersion) {
+    if (schemaVersion != 1 && schemaVersion != currentSchemaVersion) {
       throw UnsupportedDocumentSchemaException(
         foundVersion: schemaVersion,
         supportedVersion: currentSchemaVersion,
@@ -78,12 +91,18 @@ final class DocumentHighlightJsonCodec {
       _required(root, 'highlights', 'highlights'),
       'highlights.highlights',
     );
+    return schemaVersion == 1
+        ? _decodeV1Highlights(rawHighlights)
+        : _decodeV2Highlights(rawHighlights);
+  }
+
+  List<DocumentHighlight> _decodeV1Highlights(List<Object?> rawHighlights) {
     final highlights = <DocumentHighlight>[];
     final seenParagraphIds = <String>{};
     for (var i = 0; i < rawHighlights.length; i++) {
       final context = 'highlights.highlights[$i]';
       final object = _object(rawHighlights[i], context);
-      _requireOnlyKeys(object, _highlightKeys, context);
+      _requireOnlyKeys(object, _highlightV1Keys, context);
       final paragraphId = _string(object, 'paragraphId', context);
       if (!seenParagraphIds.add(paragraphId)) {
         throw InvalidDocumentException(
@@ -91,6 +110,41 @@ final class DocumentHighlightJsonCodec {
         );
       }
       highlights.add(DocumentHighlight(paragraphId: paragraphId));
+    }
+    return List<DocumentHighlight>.unmodifiable(highlights);
+  }
+
+  List<DocumentHighlight> _decodeV2Highlights(List<Object?> rawHighlights) {
+    final highlights = <DocumentHighlight>[];
+    final seen = <DocumentHighlight>{};
+    for (var i = 0; i < rawHighlights.length; i++) {
+      final context = 'highlights.highlights[$i]';
+      final object = _object(rawHighlights[i], context);
+      _requireOnlyKeys(object, _highlightV2Keys, context);
+      final paragraphId = _string(object, 'paragraphId', context);
+      final hasStart = object.containsKey('start');
+      final hasEnd = object.containsKey('end');
+      if (hasStart != hasEnd) {
+        throw InvalidDocumentException(
+          '$context must have both "start" and "end" or neither',
+        );
+      }
+      final DocumentHighlight highlight;
+      if (hasStart) {
+        highlight = DocumentHighlight(
+          paragraphId: paragraphId,
+          start: _int(object, 'start', context),
+          end: _int(object, 'end', context),
+        );
+      } else {
+        highlight = DocumentHighlight(paragraphId: paragraphId);
+      }
+      if (!seen.add(highlight)) {
+        throw InvalidDocumentException(
+          'duplicate highlight for paragraph ${highlight.paragraphId}',
+        );
+      }
+      highlights.add(highlight);
     }
     return List<DocumentHighlight>.unmodifiable(highlights);
   }
@@ -132,6 +186,18 @@ final class DocumentHighlightJsonCodec {
       return value;
     }
     throw InvalidDocumentException('$context.$key must be a string');
+  }
+
+  static int _int(
+    Map<String, Object?> object,
+    String key,
+    String context,
+  ) {
+    final value = _required(object, key, context);
+    if (value is int) {
+      return value;
+    }
+    throw InvalidDocumentException('$context.$key must be an integer');
   }
 
   static void _requireOnlyKeys(

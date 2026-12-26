@@ -589,6 +589,29 @@ void _expectOtherSearchHighlight(TextSpan span, ColorScheme colorScheme) {
   expect(span.style?.fontWeight, isNull);
 }
 
+void _expectSavedRangeHighlight(TextSpan span, ColorScheme colorScheme) {
+  expect(span.style?.backgroundColor, colorScheme.primaryContainer);
+  expect(span.style?.color, colorScheme.onPrimaryContainer);
+  expect(span.style?.fontWeight, isNull);
+}
+
+List<TextSpan> _paragraphSpans(
+  WidgetTester tester,
+  String paragraphId,
+) {
+  final paragraph = tester.widget<Text>(
+    find.byKey(ValueKey<String>('document-viewer-paragraph-$paragraphId')),
+  );
+  final rootSpan = paragraph.textSpan;
+  if (rootSpan is! TextSpan) {
+    return const <TextSpan>[];
+  }
+  return <TextSpan>[
+    for (final span in rootSpan.children ?? const <InlineSpan>[])
+      if (span is TextSpan) span,
+  ];
+}
+
 DocumentSection _longSection(String id, String title) {
   return DocumentSection(
     id: id,
@@ -4480,5 +4503,209 @@ void main() {
     expect(highlightRepository.highlights, isEmpty);
     expect(find.byType(DocumentViewerPage), findsNothing);
     expect(find.text('Deleted "Highlighted Notes"'), findsOneWidget);
+  });
+
+  testWidgets('highlights and unhighlights the current search match', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document('doc-highlights', title: 'Highlighted Notes'),
+      ],
+    );
+    final highlightRepository = _FakeDocumentHighlightRepository();
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentHighlightRepository: highlightRepository,
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-highlights');
+    await _settle(tester);
+    await _openSearch(tester);
+    await _enterSearch(tester, 'doc-highlights');
+
+    final matchButton = find.byKey(DocumentViewerPage.highlightMatchButtonKey);
+    expect(matchButton, findsOneWidget);
+    expect(find.byTooltip('Highlight match'), findsOneWidget);
+    expect(find.text('1 of 1 match'), findsOneWidget);
+
+    await tester.tap(matchButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Match highlighted'), findsOneWidget);
+    expect(find.byTooltip('Remove match highlight'), findsOneWidget);
+    expect(highlightRepository.writeCalls, hasLength(1));
+    final saved = highlightRepository.writeCalls.single.single;
+    expect(saved.paragraphId, 'block-doc-highlights');
+    expect(saved.start, 8);
+    expect(saved.end, 22);
+    expect(saved.isRange, isTrue);
+    expect(repository.updateCalls, isEmpty);
+
+    await _closeSearch(tester);
+
+    final colorScheme = NexorTheme.light().colorScheme;
+    final spans = _paragraphSpans(tester, 'block-doc-highlights');
+    final highlightedSpan = spans.singleWhere(
+      (span) => span.style?.backgroundColor != null,
+    );
+    expect(highlightedSpan.text, 'doc-highlights');
+    _expectSavedRangeHighlight(highlightedSpan, colorScheme);
+    expect(find.text('Body of doc-highlights'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await _openSearch(tester);
+    await _enterSearch(tester, 'doc-highlights');
+    expect(find.byTooltip('Remove match highlight'), findsOneWidget);
+    await tester.tap(matchButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Match highlight removed'), findsOneWidget);
+    expect(find.byTooltip('Highlight match'), findsOneWidget);
+    expect(highlightRepository.writeCalls.last, isEmpty);
+    expect(repository.updateCalls, isEmpty);
+
+    await _closeSearch(tester);
+    final plain = tester.widget<Text>(
+      find.byKey(
+        const ValueKey<String>(
+          'document-viewer-paragraph-block-doc-highlights',
+        ),
+      ),
+    );
+    expect(plain.data, 'Body of doc-highlights');
+  });
+
+  testWidgets('renders saved range highlights and search matches take priority',
+      (tester) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document('doc-highlights', title: 'Highlighted Notes'),
+      ],
+    );
+    final highlightRepository = _FakeDocumentHighlightRepository(
+      highlights: <String, List<DocumentHighlight>>{
+        'doc-highlights': <DocumentHighlight>[
+          DocumentHighlight(
+            paragraphId: 'block-doc-highlights',
+            start: 0,
+            end: 9,
+          ),
+        ],
+      },
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentHighlightRepository: highlightRepository,
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-highlights');
+    await _settle(tester);
+
+    final colorScheme = NexorTheme.light().colorScheme;
+    final savedSpans = _paragraphSpans(tester, 'block-doc-highlights');
+    final saved = savedSpans.singleWhere(
+      (span) => span.style?.backgroundColor != null,
+    );
+    expect(saved.text, 'Body of d');
+    _expectSavedRangeHighlight(saved, colorScheme);
+
+    await _openSearch(tester);
+    await _enterSearch(tester, 'Body');
+
+    final spans = _paragraphSpans(tester, 'block-doc-highlights');
+    final match = spans.singleWhere(
+      (span) => span.style?.fontWeight == FontWeight.w600,
+    );
+    expect(match.text, 'Body');
+    _expectCurrentSearchHighlight(match, colorScheme);
+    final rangePart = spans.singleWhere((span) => span.text == ' of d');
+    _expectSavedRangeHighlight(rangePart, colorScheme);
+    expect(
+      spans.singleWhere((span) => span.text == 'oc-highlights').style,
+      isNull,
+    );
+    expect(repository.updateCalls, isEmpty);
+  });
+
+  testWidgets('shows a storage error when saving a match highlight fails', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document('doc-highlights', title: 'Highlighted Notes'),
+      ],
+    );
+    final highlightRepository = _FakeDocumentHighlightRepository()
+      ..writeError = const DocumentStorageException(
+        'save highlights',
+        documentId: 'doc-highlights',
+      );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentHighlightRepository: highlightRepository,
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-highlights');
+    await _settle(tester);
+    await _openSearch(tester);
+    await _enterSearch(tester, 'Body');
+
+    await tester.tap(find.byKey(DocumentViewerPage.highlightMatchButtonKey));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        "Couldn't save the highlight to local storage. Check storage and try "
+        'again.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Highlight match'), findsOneWidget);
+    expect(highlightRepository.writeCalls, hasLength(1));
+    expect(highlightRepository.highlights['doc-highlights'], isNull);
+  });
+
+  testWidgets('hides the match highlight action without a highlight store', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document('doc-highlights', title: 'Highlighted Notes'),
+      ],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-highlights');
+    await _settle(tester);
+    await _openSearch(tester);
+    await _enterSearch(tester, 'Body');
+
+    expect(find.text('1 of 1 match'), findsOneWidget);
+    expect(
+      find.byKey(DocumentViewerPage.highlightMatchButtonKey),
+      findsNothing,
+    );
+    expect(find.byTooltip('Highlight match'), findsNothing);
   });
 }

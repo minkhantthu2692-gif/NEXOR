@@ -91,7 +91,7 @@ void main() {
       final payload = jsonDecode(
         utf8.decode(await store.readBytes(path)),
       ) as Map<String, Object?>;
-      expect(payload['schemaVersion'], 1);
+      expect(payload['schemaVersion'], 2);
       expect(payload['documentId'], 'doc-1');
       expect(payload['highlights'], hasLength(1));
       expect(await store.exists(StoragePath.parse('documents')), isFalse);
@@ -115,6 +115,18 @@ void main() {
 
       await repository.write('doc-1', <DocumentHighlight>[second]);
       expect(await repository.read('doc-1'), <DocumentHighlight>[second]);
+    });
+
+    test('round-trips whole and text-range highlights for one paragraph',
+        () async {
+      final highlights = <DocumentHighlight>[
+        _highlight('block-1'),
+        DocumentHighlight(paragraphId: 'block-1', start: 1, end: 4),
+      ];
+
+      await repository.write('doc-1', highlights);
+
+      expect(await repository.read('doc-1'), highlights);
     });
 
     test('keeps highlights of different documents separate', () async {
@@ -175,7 +187,7 @@ void main() {
       );
 
       final mismatched = jsonEncode(<String, Object?>{
-        'schemaVersion': 1,
+        'schemaVersion': 2,
         'documentId': 'doc-2',
         'highlights': <Object?>[],
       });
@@ -188,7 +200,7 @@ void main() {
 
     test('rethrows an unsupported highlights schema version', () async {
       final unsupported = jsonEncode(<String, Object?>{
-        'schemaVersion': 2,
+        'schemaVersion': 3,
         'documentId': 'doc-1',
         'highlights': <Object?>[],
       });
@@ -200,7 +212,7 @@ void main() {
           isA<UnsupportedDocumentSchemaException>().having(
             (error) => error.foundVersion,
             'foundVersion',
-            2,
+            3,
           ),
         ),
       );

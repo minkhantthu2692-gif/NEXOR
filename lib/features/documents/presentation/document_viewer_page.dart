@@ -58,6 +58,9 @@ class DocumentViewerPage extends StatefulWidget {
       ValueKey<String>('document-viewer-highlight-button-$paragraphId');
   static Key highlightContainerKey(String paragraphId) =>
       ValueKey<String>('document-viewer-highlight-$paragraphId');
+  static const Key highlightMatchButtonKey = Key(
+    'document-viewer-highlight-match-button',
+  );
 
   static const Key loadingViewKey = Key('document-viewer-loading');
   static const Key errorViewKey = Key('document-viewer-error');
@@ -617,6 +620,72 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       _highlights = updated;
     });
     _showMessage(successMessage);
+  }
+
+  bool get _currentMatchIsHighlighted {
+    final occurrence = _currentSearchOccurrence;
+    if (occurrence == null) {
+      return false;
+    }
+    return const DocumentHighlightEditor().containsRange(
+      _highlights,
+      paragraphId: occurrence.paragraphId,
+      start: occurrence.start,
+      end: occurrence.end,
+    );
+  }
+
+  Map<String, List<DocumentHighlight>> get _rangeHighlightsByParagraph {
+    final result = <String, List<DocumentHighlight>>{};
+    for (final highlight in _highlights) {
+      if (highlight.isRange) {
+        (result[highlight.paragraphId] ??= <DocumentHighlight>[]).add(
+          highlight,
+        );
+      }
+    }
+    return result;
+  }
+
+  Future<void> _toggleMatchHighlight() async {
+    final document = _document;
+    final occurrence = _currentSearchOccurrence;
+    final highlightRepository = widget.documentHighlightRepository;
+    if (document == null ||
+        occurrence == null ||
+        highlightRepository == null ||
+        _status != _ViewerStatus.ready ||
+        _isSavingHighlight ||
+        _isRenaming ||
+        _isDeleting) {
+      return;
+    }
+
+    const editor = DocumentHighlightEditor();
+    final wasHighlighted = editor.containsRange(
+      _highlights,
+      paragraphId: occurrence.paragraphId,
+      start: occurrence.start,
+      end: occurrence.end,
+    );
+    final List<DocumentHighlight> updated;
+    try {
+      updated = editor.toggleRange(
+        _highlights,
+        paragraphId: occurrence.paragraphId,
+        start: occurrence.start,
+        end: occurrence.end,
+      );
+    } on DocumentException catch (error) {
+      _showMessage(_describeHighlightError(error));
+      return;
+    }
+    await _saveHighlights(
+      document,
+      updated,
+      successMessage:
+          wasHighlighted ? 'Match highlight removed' : 'Match highlighted',
+    );
   }
 
   Future<void> _openContents() async {
@@ -1290,6 +1359,14 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
                     onClear: _clearSearch,
                     onPrevious: () => _moveSearchMatch(-1),
                     onNext: () => _moveSearchMatch(1),
+                    showHighlightMatch:
+                        widget.documentHighlightRepository != null,
+                    currentMatchHighlighted: _currentMatchIsHighlighted,
+                    highlightMatchEnabled:
+                        widget.documentHighlightRepository != null &&
+                            !_isSavingHighlight &&
+                            _currentSearchOccurrence != null,
+                    onHighlightMatch: () => unawaited(_toggleMatchHighlight()),
                   ),
                 Expanded(
                   child: _ViewerContent(
@@ -1321,6 +1398,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
                             null
                         ? null
                         : (paragraph) => unawaited(_toggleHighlight(paragraph)),
+                    rangeHighlightsByParagraph: _rangeHighlightsByParagraph,
                   ),
                 ),
                 if (pageTargets.length > 1)
@@ -1471,6 +1549,7 @@ class _ViewerContent extends StatelessWidget {
     required this.highlightedParagraphIds,
     required this.highlightActionsEnabled,
     required this.onToggleHighlight,
+    required this.rangeHighlightsByParagraph,
   });
 
   final Document document;
@@ -1488,6 +1567,7 @@ class _ViewerContent extends StatelessWidget {
   final Set<String> highlightedParagraphIds;
   final bool highlightActionsEnabled;
   final ValueChanged<ParagraphBlock>? onToggleHighlight;
+  final Map<String, List<DocumentHighlight>> rangeHighlightsByParagraph;
 
   @override
   Widget build(BuildContext context) {
@@ -1584,6 +1664,7 @@ class _ViewerContent extends StatelessWidget {
                       highlightedParagraphIds: highlightedParagraphIds,
                       highlightActionsEnabled: highlightActionsEnabled,
                       onToggleHighlight: onToggleHighlight,
+                      rangeHighlightsByParagraph: rangeHighlightsByParagraph,
                     ),
                   ],
               ],
@@ -1609,6 +1690,7 @@ class _SectionView extends StatelessWidget {
     required this.highlightedParagraphIds,
     required this.highlightActionsEnabled,
     required this.onToggleHighlight,
+    required this.rangeHighlightsByParagraph,
   });
 
   final DocumentSection section;
@@ -1622,6 +1704,7 @@ class _SectionView extends StatelessWidget {
   final Set<String> highlightedParagraphIds;
   final bool highlightActionsEnabled;
   final ValueChanged<ParagraphBlock>? onToggleHighlight;
+  final Map<String, List<DocumentHighlight>> rangeHighlightsByParagraph;
 
   @override
   Widget build(BuildContext context) {
@@ -1662,6 +1745,8 @@ class _SectionView extends StatelessWidget {
             highlighted: highlightedParagraphIds.contains(paragraphs[index].id),
             highlightActionsEnabled: highlightActionsEnabled,
             onToggleHighlight: onToggleHighlight,
+            rangeHighlights: rangeHighlightsByParagraph[paragraphs[index].id] ??
+                const <DocumentHighlight>[],
           ),
         ],
       ],
@@ -1682,6 +1767,7 @@ class _ParagraphView extends StatelessWidget {
     required this.highlighted,
     required this.highlightActionsEnabled,
     required this.onToggleHighlight,
+    required this.rangeHighlights,
   });
 
   final ParagraphBlock paragraph;
@@ -1694,6 +1780,7 @@ class _ParagraphView extends StatelessWidget {
   final bool highlighted;
   final bool highlightActionsEnabled;
   final ValueChanged<ParagraphBlock>? onToggleHighlight;
+  final List<DocumentHighlight> rangeHighlights;
 
   @override
   Widget build(BuildContext context) {
@@ -1704,18 +1791,27 @@ class _ParagraphView extends StatelessWidget {
       'document-viewer-paragraph-${paragraph.id}',
     );
     final matches = _findSearchMatchRanges(text, searchQuery);
+    final savedRanges = <_SearchMatchRange>[
+      for (final highlight in rangeHighlights)
+        if (highlight.start != null &&
+            highlight.end != null &&
+            highlight.start! >= 0 &&
+            highlight.end! > highlight.start! &&
+            highlight.end! <= text.length)
+          _SearchMatchRange(start: highlight.start!, end: highlight.end!),
+    ];
     final baseStyle = theme.textTheme.bodyLarge?.copyWith(
       height: 1.5,
       color: highlighted ? colorScheme.onTertiaryContainer : null,
     );
     final Widget body;
-    if (matches.isEmpty) {
+    if (matches.isEmpty && savedRanges.isEmpty) {
       body = Text(
         text,
         key: paragraphKey,
         style: baseStyle,
       );
-    } else {
+    } else if (savedRanges.isEmpty) {
       final spans = <InlineSpan>[];
       var cursor = 0;
       for (var index = 0; index < matches.length; index++) {
@@ -1742,6 +1838,73 @@ class _ParagraphView extends StatelessWidget {
       }
       if (cursor < text.length) {
         spans.add(TextSpan(text: text.substring(cursor)));
+      }
+      body = Text.rich(
+        TextSpan(style: baseStyle, children: spans),
+        key: paragraphKey,
+      );
+    } else {
+      final boundaries = <int>{0, text.length};
+      for (final match in matches) {
+        boundaries
+          ..add(match.start)
+          ..add(match.end);
+      }
+      for (final range in savedRanges) {
+        boundaries
+          ..add(range.start)
+          ..add(range.end);
+      }
+      final points = boundaries.toList()..sort();
+      final spans = <InlineSpan>[];
+      for (var index = 0; index < points.length - 1; index++) {
+        final start = points[index];
+        final end = points[index + 1];
+        if (end <= start) {
+          continue;
+        }
+        final segment = text.substring(start, end);
+        var matchIndex = -1;
+        for (var i = 0; i < matches.length; i++) {
+          if (matches[i].start <= start && end <= matches[i].end) {
+            matchIndex = i;
+            break;
+          }
+        }
+        if (matchIndex >= 0) {
+          final isCurrent = matchIndex == currentMatchRangeIndex;
+          spans.add(
+            TextSpan(
+              text: segment,
+              style: TextStyle(
+                backgroundColor: isCurrent
+                    ? colorScheme.primaryContainer
+                    : colorScheme.secondaryContainer,
+                color: isCurrent
+                    ? colorScheme.onPrimaryContainer
+                    : colorScheme.onSecondaryContainer,
+                fontWeight: isCurrent ? FontWeight.w600 : null,
+              ),
+            ),
+          );
+          continue;
+        }
+        final inSavedRange = savedRanges.any(
+          (range) => range.start <= start && end <= range.end,
+        );
+        if (inSavedRange) {
+          spans.add(
+            TextSpan(
+              text: segment,
+              style: TextStyle(
+                backgroundColor: colorScheme.primaryContainer,
+                color: colorScheme.onPrimaryContainer,
+              ),
+            ),
+          );
+        } else {
+          spans.add(TextSpan(text: segment));
+        }
       }
       body = Text.rich(
         TextSpan(style: baseStyle, children: spans),
@@ -1910,6 +2073,10 @@ class _ViewerSearchPanel extends StatelessWidget {
     required this.onClear,
     required this.onPrevious,
     required this.onNext,
+    required this.showHighlightMatch,
+    required this.currentMatchHighlighted,
+    required this.highlightMatchEnabled,
+    required this.onHighlightMatch,
   });
 
   final TextEditingController controller;
@@ -1922,6 +2089,10 @@ class _ViewerSearchPanel extends StatelessWidget {
   final VoidCallback onClear;
   final VoidCallback onPrevious;
   final VoidCallback onNext;
+  final bool showHighlightMatch;
+  final bool currentMatchHighlighted;
+  final bool highlightMatchEnabled;
+  final VoidCallback onHighlightMatch;
 
   @override
   Widget build(BuildContext context) {
@@ -1993,6 +2164,18 @@ class _ViewerSearchPanel extends StatelessWidget {
                     onPressed: hasMatches ? onNext : null,
                     icon: const Icon(Icons.keyboard_arrow_down),
                   ),
+                  if (showHighlightMatch)
+                    IconButton(
+                      key: DocumentViewerPage.highlightMatchButtonKey,
+                      tooltip: currentMatchHighlighted
+                          ? 'Remove match highlight'
+                          : 'Highlight match',
+                      onPressed:
+                          highlightMatchEnabled ? onHighlightMatch : null,
+                      isSelected: currentMatchHighlighted,
+                      icon: const Icon(Icons.highlight_outlined),
+                      selectedIcon: const Icon(Icons.highlight),
+                    ),
                 ],
               ),
             ],
@@ -2420,7 +2603,12 @@ List<_SearchOccurrence> _findSearchOccurrences(
     final ranges = _findSearchMatchRanges(_paragraphText(paragraph), query);
     for (var index = 0; index < ranges.length; index++) {
       occurrences.add(
-        _SearchOccurrence(paragraphId: paragraph.id, rangeIndex: index),
+        _SearchOccurrence(
+          paragraphId: paragraph.id,
+          rangeIndex: index,
+          start: ranges[index].start,
+          end: ranges[index].end,
+        ),
       );
     }
   }
@@ -2431,10 +2619,14 @@ class _SearchOccurrence {
   const _SearchOccurrence({
     required this.paragraphId,
     required this.rangeIndex,
+    required this.start,
+    required this.end,
   });
 
   final String paragraphId;
   final int rangeIndex;
+  final int start;
+  final int end;
 }
 
 class _SearchMatchRange {

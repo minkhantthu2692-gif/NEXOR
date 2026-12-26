@@ -11,6 +11,8 @@ import 'package:universal_document_studio/features/documents/application/new_doc
 import 'package:universal_document_studio/features/documents/domain/document.dart';
 import 'package:universal_document_studio/features/documents/domain/document_block.dart';
 import 'package:universal_document_studio/features/documents/domain/document_exceptions.dart';
+import 'package:universal_document_studio/features/documents/domain/document_highlight.dart';
+import 'package:universal_document_studio/features/documents/domain/document_highlight_repository.dart';
 import 'package:universal_document_studio/features/documents/domain/document_metadata.dart';
 import 'package:universal_document_studio/features/documents/domain/document_note.dart';
 import 'package:universal_document_studio/features/documents/domain/document_note_repository.dart';
@@ -189,6 +191,66 @@ final class _FakeDocumentNoteRepository implements DocumentNoteRepository {
   }
 }
 
+final class _FakeDocumentHighlightRepository
+    implements DocumentHighlightRepository {
+  _FakeDocumentHighlightRepository({
+    Map<String, List<DocumentHighlight>> highlights =
+        const <String, List<DocumentHighlight>>{},
+  }) : highlights = <String, List<DocumentHighlight>>{
+          for (final entry in highlights.entries)
+            entry.key: List<DocumentHighlight>.of(entry.value),
+        };
+
+  final Map<String, List<DocumentHighlight>> highlights;
+  final List<String> readCalls = <String>[];
+  final List<String> writeDocumentIds = <String>[];
+  final List<List<DocumentHighlight>> writeCalls = <List<DocumentHighlight>>[];
+  final List<String> deleteCalls = <String>[];
+  Object? readError;
+  Object? writeError;
+  Object? deleteError;
+
+  @override
+  Future<List<DocumentHighlight>> read(String documentId) async {
+    readCalls.add(documentId);
+    final error = readError;
+    if (error != null) {
+      throw error;
+    }
+    return List<DocumentHighlight>.of(
+      highlights[documentId] ?? const <DocumentHighlight>[],
+    );
+  }
+
+  @override
+  Future<void> write(
+    String documentId,
+    List<DocumentHighlight> highlights,
+  ) async {
+    writeDocumentIds.add(documentId);
+    writeCalls.add(List<DocumentHighlight>.of(highlights));
+    final error = writeError;
+    if (error != null) {
+      throw error;
+    }
+    this.highlights[documentId] = List<DocumentHighlight>.of(highlights);
+  }
+
+  @override
+  Future<void> delete(String documentId) async {
+    deleteCalls.add(documentId);
+    final error = deleteError;
+    if (error != null) {
+      throw error;
+    }
+    highlights.remove(documentId);
+  }
+}
+
+DocumentHighlight _highlight(String paragraphId) {
+  return DocumentHighlight(paragraphId: paragraphId);
+}
+
 Document _document(
   String id, {
   required String title,
@@ -254,6 +316,7 @@ Future<void> _pumpLibrary(
   DocumentRenamer? documentRenamer,
   DocumentNoteRepository? documentNoteRepository,
   DocumentNoteEditor? documentNoteEditor,
+  DocumentHighlightRepository? documentHighlightRepository,
 }) async {
   tester.view.physicalSize = const Size(800, 1200);
   tester.view.devicePixelRatio = 1.0;
@@ -270,6 +333,7 @@ Future<void> _pumpLibrary(
           documentRenamer: documentRenamer,
           documentNoteRepository: documentNoteRepository,
           documentNoteEditor: documentNoteEditor,
+          documentHighlightRepository: documentHighlightRepository,
         ),
       ),
     ),
@@ -4096,5 +4160,325 @@ void main() {
       findsOneWidget,
     );
     expect(repository.updateCalls, isEmpty);
+  });
+
+  testWidgets(
+      'highlights and removes a paragraph highlight without changing the '
+      'document', (tester) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document('doc-highlights', title: 'Highlighted Notes'),
+      ],
+    );
+    final highlightRepository = _FakeDocumentHighlightRepository();
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentHighlightRepository: highlightRepository,
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-highlights');
+    await _settle(tester);
+
+    expect(highlightRepository.readCalls, <String>['doc-highlights']);
+    expect(
+      find.byKey(DocumentViewerPage.highlightButtonKey('block-doc-highlights')),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Highlight paragraph'), findsOneWidget);
+    expect(
+      find.byKey(
+        DocumentViewerPage.highlightContainerKey('block-doc-highlights'),
+      ),
+      findsNothing,
+    );
+
+    await tester.tap(
+      find.byKey(DocumentViewerPage.highlightButtonKey('block-doc-highlights')),
+    );
+    await tester.pumpAndSettle();
+
+    final containerFinder = find.byKey(
+      DocumentViewerPage.highlightContainerKey('block-doc-highlights'),
+    );
+    expect(containerFinder, findsOneWidget);
+    expect(find.byTooltip('Remove highlight'), findsOneWidget);
+    expect(find.text('Paragraph highlighted'), findsOneWidget);
+    expect(find.text('Body of doc-highlights'), findsOneWidget);
+    expect(highlightRepository.writeDocumentIds, <String>['doc-highlights']);
+    expect(
+      highlightRepository.writeCalls.single
+          .map((highlight) => highlight.paragraphId),
+      <String>['block-doc-highlights'],
+    );
+    final decoration =
+        tester.widget<Container>(containerFinder).decoration! as BoxDecoration;
+    expect(decoration.color, NexorTheme.light().colorScheme.tertiaryContainer);
+    expect(repository.updateCalls, isEmpty);
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(DocumentViewerPage.highlightButtonKey('block-doc-highlights')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(containerFinder, findsNothing);
+    expect(find.byTooltip('Highlight paragraph'), findsOneWidget);
+    expect(find.text('Highlight removed'), findsOneWidget);
+    expect(highlightRepository.writeCalls.last, isEmpty);
+    expect(repository.updateCalls, isEmpty);
+  });
+
+  testWidgets('loads saved highlights and toggles only the selected paragraph',
+      (tester) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document(
+          'doc-highlights',
+          title: 'Highlighted Notes',
+          sections: <DocumentSection>[
+            DocumentSection(
+              id: 'section-highlights',
+              blocks: <DocumentBlock>[
+                ParagraphBlock(
+                  id: 'block-1',
+                  runs: <TextRun>[TextRun(text: 'First paragraph')],
+                ),
+                ParagraphBlock(
+                  id: 'block-2',
+                  runs: <TextRun>[TextRun(text: 'Second paragraph')],
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+    final highlightRepository = _FakeDocumentHighlightRepository(
+      highlights: <String, List<DocumentHighlight>>{
+        'doc-highlights': <DocumentHighlight>[_highlight('block-1')],
+      },
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentHighlightRepository: highlightRepository,
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-highlights');
+    await _settle(tester);
+
+    expect(
+      find.byKey(DocumentViewerPage.highlightContainerKey('block-1')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(DocumentViewerPage.highlightContainerKey('block-2')),
+      findsNothing,
+    );
+    expect(find.byTooltip('Remove highlight'), findsOneWidget);
+    expect(find.byTooltip('Highlight paragraph'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(DocumentViewerPage.highlightButtonKey('block-2')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(DocumentViewerPage.highlightContainerKey('block-1')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(DocumentViewerPage.highlightContainerKey('block-2')),
+      findsOneWidget,
+    );
+    expect(
+      highlightRepository.writeCalls.last
+          .map((highlight) => highlight.paragraphId),
+      <String>['block-1', 'block-2'],
+    );
+
+    await tester.tap(
+      find.byKey(DocumentViewerPage.highlightButtonKey('block-1')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(DocumentViewerPage.highlightContainerKey('block-1')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(DocumentViewerPage.highlightContainerKey('block-2')),
+      findsOneWidget,
+    );
+    expect(
+      highlightRepository.writeCalls.last
+          .map((highlight) => highlight.paragraphId),
+      <String>['block-2'],
+    );
+    expect(repository.updateCalls, isEmpty);
+  });
+
+  testWidgets('shows a storage error when saving a highlight fails', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document('doc-highlights', title: 'Highlighted Notes'),
+      ],
+    );
+    final highlightRepository = _FakeDocumentHighlightRepository()
+      ..writeError = const DocumentStorageException(
+        'save highlights',
+        documentId: 'doc-highlights',
+      );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentHighlightRepository: highlightRepository,
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-highlights');
+    await _settle(tester);
+
+    await tester.tap(
+      find.byKey(DocumentViewerPage.highlightButtonKey('block-doc-highlights')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        "Couldn't save the highlight to local storage. Check storage and try "
+        'again.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(
+        DocumentViewerPage.highlightContainerKey('block-doc-highlights'),
+      ),
+      findsNothing,
+    );
+    expect(find.byTooltip('Highlight paragraph'), findsOneWidget);
+    expect(highlightRepository.writeCalls, hasLength(1));
+    expect(highlightRepository.highlights['doc-highlights'], isNull);
+  });
+
+  testWidgets('shows a highlight load error without failing the viewer', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document('doc-highlights', title: 'Highlighted Notes'),
+      ],
+    );
+    final highlightRepository = _FakeDocumentHighlightRepository()
+      ..readError = const DocumentStorageException(
+        'read highlights',
+        documentId: 'doc-highlights',
+      );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentHighlightRepository: highlightRepository,
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-highlights');
+    await _settle(tester);
+
+    expect(find.text('Body of doc-highlights'), findsOneWidget);
+    expect(
+      find.text("Couldn't load highlights for this document."),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(DocumentViewerPage.highlightButtonKey('block-doc-highlights')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('hides highlight actions when no highlight repository is set', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document('doc-highlights', title: 'Highlighted Notes'),
+      ],
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(tester, controller);
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-highlights');
+    await _settle(tester);
+
+    expect(find.text('Body of doc-highlights'), findsOneWidget);
+    expect(
+      find.byKey(DocumentViewerPage.highlightButtonKey('block-doc-highlights')),
+      findsNothing,
+    );
+    expect(find.byTooltip('Highlight paragraph'), findsNothing);
+    expect(
+      find.byKey(
+        DocumentViewerPage.highlightContainerKey('block-doc-highlights'),
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('deletes saved highlights when the document is deleted', (
+    tester,
+  ) async {
+    final repository = _FakeDocumentRepository(
+      documents: <Document>[
+        _document('doc-highlights', title: 'Highlighted Notes'),
+      ],
+    );
+    final highlightRepository = _FakeDocumentHighlightRepository(
+      highlights: <String, List<DocumentHighlight>>{
+        'doc-highlights': <DocumentHighlight>[
+          _highlight('block-doc-highlights'),
+        ],
+      },
+    );
+    final controller = DocumentLibraryController(repository);
+    addTearDown(controller.dispose);
+
+    unawaited(controller.load());
+    await _pumpLibrary(
+      tester,
+      controller,
+      documentHighlightRepository: highlightRepository,
+    );
+    await _settle(tester);
+    await _openDocumentCard(tester, 'doc-highlights');
+    await _settle(tester);
+
+    await _openDeleteDialog(tester);
+    await _confirmDelete(tester);
+
+    expect(highlightRepository.deleteCalls, <String>['doc-highlights']);
+    expect(highlightRepository.highlights, isEmpty);
+    expect(find.byType(DocumentViewerPage), findsNothing);
+    expect(find.text('Deleted "Highlighted Notes"'), findsOneWidget);
   });
 }

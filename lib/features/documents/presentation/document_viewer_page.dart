@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../../design_system/design_system.dart';
+import '../application/document_highlight_editor.dart';
 import '../application/document_library_controller.dart';
 import '../application/document_note_editor.dart';
 import '../application/document_renamer.dart';
 import '../domain/document.dart';
 import '../domain/document_block.dart';
 import '../domain/document_exceptions.dart';
+import '../domain/document_highlight.dart';
+import '../domain/document_highlight_repository.dart';
 import '../domain/document_note.dart';
 import '../domain/document_note_repository.dart';
 import '../domain/document_page.dart';
@@ -31,6 +34,7 @@ class DocumentViewerPage extends StatefulWidget {
     this.documentRenamer,
     this.documentNoteRepository,
     this.documentNoteEditor,
+    this.documentHighlightRepository,
   });
 
   final DocumentLibraryController controller;
@@ -38,6 +42,7 @@ class DocumentViewerPage extends StatefulWidget {
   final DocumentRenamer? documentRenamer;
   final DocumentNoteRepository? documentNoteRepository;
   final DocumentNoteEditor? documentNoteEditor;
+  final DocumentHighlightRepository? documentHighlightRepository;
 
   static Key noteButtonKey(String paragraphId) =>
       ValueKey<String>('document-viewer-note-button-$paragraphId');
@@ -49,6 +54,10 @@ class DocumentViewerPage extends StatefulWidget {
   static const Key notesSheetKey = Key('document-viewer-notes-sheet');
   static Key notesSheetItemKey(String noteId) =>
       ValueKey<String>('document-viewer-notes-item-$noteId');
+  static Key highlightButtonKey(String paragraphId) =>
+      ValueKey<String>('document-viewer-highlight-button-$paragraphId');
+  static Key highlightContainerKey(String paragraphId) =>
+      ValueKey<String>('document-viewer-highlight-$paragraphId');
 
   static const Key loadingViewKey = Key('document-viewer-loading');
   static const Key errorViewKey = Key('document-viewer-error');
@@ -107,6 +116,9 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
   bool _isSavingNote = false;
   List<DocumentNote> _notes = const <DocumentNote>[];
   int _noteToken = 0;
+  bool _isSavingHighlight = false;
+  List<DocumentHighlight> _highlights = const <DocumentHighlight>[];
+  int _highlightToken = 0;
   final Map<String, GlobalKey> _sectionKeys = <String, GlobalKey>{};
   final Map<String, GlobalKey> _paragraphKeys = <String, GlobalKey>{};
   final ScrollController _scrollController = ScrollController();
@@ -144,10 +156,13 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       _renameToken++;
       _deleteToken++;
       _noteToken++;
+      _highlightToken++;
       _isRenaming = false;
       _isDeleting = false;
       _isSavingNote = false;
+      _isSavingHighlight = false;
       _notes = const <DocumentNote>[];
+      _highlights = const <DocumentHighlight>[];
       _searchController.clear();
       _searchFocusNode.unfocus();
       _isSearchOpen = false;
@@ -174,6 +189,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     _renameToken++;
     _deleteToken++;
     _noteToken++;
+    _highlightToken++;
     _scrollController
       ..removeListener(_refreshScrollState)
       ..dispose();
@@ -222,6 +238,9 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
       if (widget.documentNoteRepository != null) {
         await _loadNotes(document.id, token);
       }
+      if (widget.documentHighlightRepository != null) {
+        await _loadHighlights(document.id, token);
+      }
     }
   }
 
@@ -248,14 +267,40 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     });
   }
 
+  Future<void> _loadHighlights(String documentId, int loadToken) async {
+    final repository = widget.documentHighlightRepository;
+    if (repository == null) {
+      return;
+    }
+    final List<DocumentHighlight> stored;
+    try {
+      stored = await repository.read(documentId);
+    } on Object {
+      if (!mounted || loadToken != _loadToken) {
+        return;
+      }
+      _showMessage("Couldn't load highlights for this document.");
+      return;
+    }
+    if (!mounted || loadToken != _loadToken || _document?.id != documentId) {
+      return;
+    }
+    setState(() {
+      _highlights = stored;
+    });
+  }
+
   void _retry() {
     _searchController.clear();
     _searchFocusNode.unfocus();
     _noteToken++;
+    _highlightToken++;
     setState(() {
       _isSearchOpen = false;
       _isSavingNote = false;
+      _isSavingHighlight = false;
       _notes = const <DocumentNote>[];
+      _highlights = const <DocumentHighlight>[];
       _searchQuery = '';
       _searchOccurrences = const <_SearchOccurrence>[];
       _currentMatchIndex = -1;
@@ -358,6 +403,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     setState(() => _isDeleting = false);
     if (deleted) {
       final noteRepository = widget.documentNoteRepository;
+      final highlightRepository = widget.documentHighlightRepository;
       Navigator.of(context).pop();
       messenger?.showSnackBar(
         SnackBar(content: Text('Deleted "${document.metadata.title}"')),
@@ -371,6 +417,20 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
               content: Text(
                 "Couldn't remove notes for the deleted document from local "
                 'storage.',
+              ),
+            ),
+          );
+        }
+      }
+      if (highlightRepository != null) {
+        try {
+          await highlightRepository.delete(document.id);
+        } on Object {
+          messenger?.showSnackBar(
+            const SnackBar(
+              content: Text(
+                "Couldn't remove highlights for the deleted document from "
+                'local storage.',
               ),
             ),
           );
@@ -493,6 +553,68 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
     setState(() {
       _isSavingNote = false;
       _notes = updated;
+    });
+    _showMessage(successMessage);
+  }
+
+  Future<void> _toggleHighlight(ParagraphBlock paragraph) async {
+    final document = _document;
+    final highlightRepository = widget.documentHighlightRepository;
+    if (document == null ||
+        highlightRepository == null ||
+        _status != _ViewerStatus.ready ||
+        _isSavingHighlight ||
+        _isRenaming ||
+        _isDeleting) {
+      return;
+    }
+
+    const editor = DocumentHighlightEditor();
+    final wasHighlighted = editor.contains(_highlights, paragraph.id);
+    final List<DocumentHighlight> updated;
+    try {
+      updated = editor.toggle(_highlights, paragraphId: paragraph.id);
+    } on DocumentException catch (error) {
+      _showMessage(_describeHighlightError(error));
+      return;
+    }
+    await _saveHighlights(
+      document,
+      updated,
+      successMessage:
+          wasHighlighted ? 'Highlight removed' : 'Paragraph highlighted',
+    );
+  }
+
+  Future<void> _saveHighlights(
+    Document document,
+    List<DocumentHighlight> updated, {
+    required String successMessage,
+  }) async {
+    final highlightRepository = widget.documentHighlightRepository;
+    if (highlightRepository == null) {
+      return;
+    }
+    final token = ++_highlightToken;
+    setState(() => _isSavingHighlight = true);
+    try {
+      await highlightRepository.write(document.id, updated);
+    } on Object catch (error) {
+      if (!mounted || token != _highlightToken) {
+        return;
+      }
+      setState(() => _isSavingHighlight = false);
+      _showMessage(
+        _describeHighlightError(error is DocumentException ? error : null),
+      );
+      return;
+    }
+    if (!mounted || token != _highlightToken) {
+      return;
+    }
+    setState(() {
+      _isSavingHighlight = false;
+      _highlights = updated;
     });
     _showMessage(successMessage);
   }
@@ -1188,6 +1310,17 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
                     onEditNote: widget.documentNoteRepository == null
                         ? null
                         : (note) => unawaited(_editNote(note)),
+                    highlightedParagraphIds: <String>{
+                      for (final highlight in _highlights)
+                        highlight.paragraphId,
+                    },
+                    highlightActionsEnabled:
+                        widget.documentHighlightRepository != null &&
+                            !_isSavingHighlight,
+                    onToggleHighlight: widget.documentHighlightRepository ==
+                            null
+                        ? null
+                        : (paragraph) => unawaited(_toggleHighlight(paragraph)),
                   ),
                 ),
                 if (pageTargets.length > 1)
@@ -1335,6 +1468,9 @@ class _ViewerContent extends StatelessWidget {
     required this.noteActionsEnabled,
     required this.onAddNote,
     required this.onEditNote,
+    required this.highlightedParagraphIds,
+    required this.highlightActionsEnabled,
+    required this.onToggleHighlight,
   });
 
   final Document document;
@@ -1349,6 +1485,9 @@ class _ViewerContent extends StatelessWidget {
   final bool noteActionsEnabled;
   final ValueChanged<ParagraphBlock>? onAddNote;
   final ValueChanged<DocumentNote>? onEditNote;
+  final Set<String> highlightedParagraphIds;
+  final bool highlightActionsEnabled;
+  final ValueChanged<ParagraphBlock>? onToggleHighlight;
 
   @override
   Widget build(BuildContext context) {
@@ -1442,6 +1581,9 @@ class _ViewerContent extends StatelessWidget {
                       noteActionsEnabled: noteActionsEnabled,
                       onAddNote: onAddNote,
                       onEditNote: onEditNote,
+                      highlightedParagraphIds: highlightedParagraphIds,
+                      highlightActionsEnabled: highlightActionsEnabled,
+                      onToggleHighlight: onToggleHighlight,
                     ),
                   ],
               ],
@@ -1464,6 +1606,9 @@ class _SectionView extends StatelessWidget {
     required this.noteActionsEnabled,
     required this.onAddNote,
     required this.onEditNote,
+    required this.highlightedParagraphIds,
+    required this.highlightActionsEnabled,
+    required this.onToggleHighlight,
   });
 
   final DocumentSection section;
@@ -1474,6 +1619,9 @@ class _SectionView extends StatelessWidget {
   final bool noteActionsEnabled;
   final ValueChanged<ParagraphBlock>? onAddNote;
   final ValueChanged<DocumentNote>? onEditNote;
+  final Set<String> highlightedParagraphIds;
+  final bool highlightActionsEnabled;
+  final ValueChanged<ParagraphBlock>? onToggleHighlight;
 
   @override
   Widget build(BuildContext context) {
@@ -1511,6 +1659,9 @@ class _SectionView extends StatelessWidget {
             noteActionsEnabled: noteActionsEnabled,
             onAddNote: onAddNote,
             onEditNote: onEditNote,
+            highlighted: highlightedParagraphIds.contains(paragraphs[index].id),
+            highlightActionsEnabled: highlightActionsEnabled,
+            onToggleHighlight: onToggleHighlight,
           ),
         ],
       ],
@@ -1528,6 +1679,9 @@ class _ParagraphView extends StatelessWidget {
     required this.noteActionsEnabled,
     required this.onAddNote,
     required this.onEditNote,
+    required this.highlighted,
+    required this.highlightActionsEnabled,
+    required this.onToggleHighlight,
   });
 
   final ParagraphBlock paragraph;
@@ -1537,6 +1691,9 @@ class _ParagraphView extends StatelessWidget {
   final bool noteActionsEnabled;
   final ValueChanged<ParagraphBlock>? onAddNote;
   final ValueChanged<DocumentNote>? onEditNote;
+  final bool highlighted;
+  final bool highlightActionsEnabled;
+  final ValueChanged<ParagraphBlock>? onToggleHighlight;
 
   @override
   Widget build(BuildContext context) {
@@ -1547,7 +1704,10 @@ class _ParagraphView extends StatelessWidget {
       'document-viewer-paragraph-${paragraph.id}',
     );
     final matches = _findSearchMatchRanges(text, searchQuery);
-    final baseStyle = theme.textTheme.bodyLarge?.copyWith(height: 1.5);
+    final baseStyle = theme.textTheme.bodyLarge?.copyWith(
+      height: 1.5,
+      color: highlighted ? colorScheme.onTertiaryContainer : null,
+    );
     final Widget body;
     if (matches.isEmpty) {
       body = Text(
@@ -1591,14 +1751,29 @@ class _ParagraphView extends StatelessWidget {
 
     final onAddNote = this.onAddNote;
     final onEditNote = this.onEditNote;
-    if (notes.isEmpty && onAddNote == null) {
-      return body;
+    final onToggleHighlight = this.onToggleHighlight;
+    final paragraphBody = highlighted
+        ? Container(
+            key: DocumentViewerPage.highlightContainerKey(paragraph.id),
+            padding: const EdgeInsets.symmetric(
+              horizontal: NexorSpacing.sm,
+              vertical: NexorSpacing.xs,
+            ),
+            decoration: BoxDecoration(
+              color: colorScheme.tertiaryContainer,
+              borderRadius: BorderRadius.circular(NexorRadii.small),
+            ),
+            child: body,
+          )
+        : body;
+    if (notes.isEmpty && onAddNote == null && onToggleHighlight == null) {
+      return paragraphBody;
     }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        body,
+        paragraphBody,
         for (final note in notes) ...<Widget>[
           const SizedBox(height: NexorSpacing.sm),
           _ParagraphNoteCard(
@@ -1607,16 +1782,38 @@ class _ParagraphView extends StatelessWidget {
             onEdit: onEditNote == null ? null : () => onEditNote(note),
           ),
         ],
-        if (onAddNote != null)
+        if (onAddNote != null || onToggleHighlight != null)
           Align(
             alignment: Alignment.centerRight,
-            child: IconButton(
-              key: DocumentViewerPage.noteButtonKey(paragraph.id),
-              tooltip: 'Add note',
-              onPressed: noteActionsEnabled ? () => onAddNote(paragraph) : null,
-              visualDensity: VisualDensity.compact,
-              iconSize: 20,
-              icon: const Icon(Icons.note_add_outlined),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (onToggleHighlight != null)
+                  IconButton(
+                    key: DocumentViewerPage.highlightButtonKey(paragraph.id),
+                    tooltip: highlighted
+                        ? 'Remove highlight'
+                        : 'Highlight paragraph',
+                    onPressed: highlightActionsEnabled
+                        ? () => onToggleHighlight(paragraph)
+                        : null,
+                    isSelected: highlighted,
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 20,
+                    icon: const Icon(Icons.highlight_outlined),
+                    selectedIcon: const Icon(Icons.highlight),
+                  ),
+                if (onAddNote != null)
+                  IconButton(
+                    key: DocumentViewerPage.noteButtonKey(paragraph.id),
+                    tooltip: 'Add note',
+                    onPressed:
+                        noteActionsEnabled ? () => onAddNote(paragraph) : null,
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 20,
+                    icon: const Icon(Icons.note_add_outlined),
+                  ),
+              ],
             ),
           ),
       ],
@@ -2307,5 +2504,16 @@ String _describeNoteError(DocumentException? error) {
     InvalidDocumentException() =>
       "Couldn't save the note because its text is invalid.",
     _ => "Couldn't save the note. Please try again.",
+  };
+}
+
+String _describeHighlightError(DocumentException? error) {
+  return switch (error) {
+    DocumentStorageException() =>
+      "Couldn't save the highlight to local storage. Check storage and try "
+          'again.',
+    InvalidDocumentException() =>
+      "Couldn't save the highlight because its paragraph is invalid.",
+    _ => "Couldn't save the highlight. Please try again.",
   };
 }

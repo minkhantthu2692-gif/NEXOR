@@ -4,6 +4,7 @@ import 'package:universal_document_studio/app/app.dart';
 import 'package:universal_document_studio/core/storage/testing/in_memory_file_store.dart';
 import 'package:universal_document_studio/core/storage/testing/in_memory_key_value_store.dart';
 import 'package:universal_document_studio/design_system/design_system.dart';
+import 'package:universal_document_studio/features/documents/data/file_store_document_highlight_repository.dart';
 import 'package:universal_document_studio/features/documents/data/file_store_document_note_repository.dart';
 import 'package:universal_document_studio/features/documents/data/file_store_document_repository.dart';
 import 'package:universal_document_studio/features/settings/data/key_value_settings_repository.dart';
@@ -103,6 +104,9 @@ void main() {
           InMemoryFileStore(),
         ),
         documentNoteRepository: FileStoreDocumentNoteRepository(
+          InMemoryFileStore(),
+        ),
+        documentHighlightRepository: FileStoreDocumentHighlightRepository(
           InMemoryFileStore(),
         ),
       ),

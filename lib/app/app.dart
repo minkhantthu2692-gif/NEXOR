@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../design_system/design_system.dart';
 import '../features/documents/application/document_library_controller.dart';
+import '../features/documents/domain/document_highlight_repository.dart';
 import '../features/documents/domain/document_note_repository.dart';
 import '../features/documents/domain/document_repository.dart';
 import '../features/settings/application/settings_controller.dart';
@@ -18,12 +19,14 @@ class NexorApp extends StatefulWidget {
     required this.settingsRepository,
     required this.documentRepository,
     required this.documentNoteRepository,
+    required this.documentHighlightRepository,
     this.initialLocation,
   });
 
   final SettingsRepository settingsRepository;
   final DocumentRepository documentRepository;
   final DocumentNoteRepository documentNoteRepository;
+  final DocumentHighlightRepository documentHighlightRepository;
   final String? initialLocation;
 
   @override
@@ -47,6 +50,7 @@ class _NexorAppState extends State<NexorApp> {
       settingsController: _settingsController,
       documentLibraryController: _documentLibraryController,
       documentNoteRepository: widget.documentNoteRepository,
+      documentHighlightRepository: widget.documentHighlightRepository,
       initialLocation: widget.initialLocation,
     );
     unawaited(_settingsController.load());

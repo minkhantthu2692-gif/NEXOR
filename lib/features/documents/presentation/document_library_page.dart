@@ -9,6 +9,7 @@ import '../application/document_note_editor.dart';
 import '../application/new_document_factory.dart';
 import '../domain/document.dart';
 import '../domain/document_exceptions.dart';
+import '../domain/document_highlight_repository.dart';
 import '../domain/document_note_repository.dart';
 import 'document_source_display.dart';
 import 'document_viewer_page.dart';
@@ -28,6 +29,7 @@ class DocumentLibraryPage extends StatefulWidget {
     this.documentRenamer,
     this.documentNoteRepository,
     this.documentNoteEditor,
+    this.documentHighlightRepository,
     this.onOpenDocument,
   });
 
@@ -36,6 +38,7 @@ class DocumentLibraryPage extends StatefulWidget {
   final DocumentRenamer? documentRenamer;
   final DocumentNoteRepository? documentNoteRepository;
   final DocumentNoteEditor? documentNoteEditor;
+  final DocumentHighlightRepository? documentHighlightRepository;
   final ValueChanged<Document>? onOpenDocument;
 
   static const Key loadingViewKey = Key('document-library-loading');
@@ -96,6 +99,7 @@ class _DocumentLibraryPageState extends State<DocumentLibraryPage> {
           documentRenamer: widget.documentRenamer,
           documentNoteRepository: widget.documentNoteRepository,
           documentNoteEditor: widget.documentNoteEditor,
+          documentHighlightRepository: widget.documentHighlightRepository,
         ),
       ),
     );

@@ -1,8 +1,6 @@
 # Suggested Next Actions (Not Authorized)
 
-No tasks are currently authorized. `DOCUMENT-023` (saved text-range highlights in the viewer; ADR-037) is completed, committed as `5c5acd6`, and pushed to `origin/main` with explicit user authorization.
-
-No tasks are currently authorized. `EDITOR-001` initial document content editor prototype (implementation, tests, ADR-038, docs, and handoff completed; NOT committed or pushed; awaiting user authorization for commit/push) and `DOCUMENT-023` (saved text-range highlights; implementation, tests, ADR-037, and state/handoff completed; feature commit `5c5acd6` on `origin/main` with explicit user authorization) are both complete.
+No tasks are currently authorized. `EDITOR-001` (paragraph text and alignment editing; ADR-038) is completed, committed as `aa4867f`, and pushed to `origin/main` with explicit user authorization. `DOCUMENT-023` (saved text-range highlights in the viewer; ADR-037) is completed, committed as `5c5acd6`, and pushed to `origin/main` with explicit user authorization.
 
 Suggested next tasks (awaiting user authorization):
 1. `STORAGE-004` — Document database adapter or SAF import/export.

@@ -56,6 +56,9 @@ GoRouter createNexorRouter({
                     onOpenDocument: (document) {
                       context.push(AppRoutes.document(document.id));
                     },
+                    onOpenTranslator: () {
+                      context.push(AppRoutes.translator);
+                    },
                   );
                 },
                 routes: [
@@ -73,21 +76,6 @@ GoRouter createNexorRouter({
                     },
                   ),
                 ],
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: AppRoutes.translator,
-                builder: (context, state) {
-                  return TranslatorPage(
-                    controller: translatorController,
-                    aiController: aiConfigurationController,
-                    settingsController: settingsController,
-                    onOpenSettings: () => context.go(AppRoutes.settings),
-                  );
-                },
               ),
             ],
           ),
@@ -140,6 +128,29 @@ GoRouter createNexorRouter({
             ],
           ),
         ],
+      ),
+      GoRoute(
+        path: AppRoutes.translator,
+        builder: (context, state) {
+          return Scaffold(
+            appBar: AppBar(
+              title: const Text('Translator'),
+              leading: Navigator.of(context).canPop()
+                  ? const BackButton()
+                  : IconButton(
+                      tooltip: 'Go to Home',
+                      onPressed: () => context.go(AppRoutes.home),
+                      icon: const Icon(Icons.home_outlined),
+                    ),
+            ),
+            body: TranslatorPage(
+              controller: translatorController,
+              aiController: aiConfigurationController,
+              settingsController: settingsController,
+              onOpenSettings: () => context.go(AppRoutes.settings),
+            ),
+          );
+        },
       ),
     ],
   );

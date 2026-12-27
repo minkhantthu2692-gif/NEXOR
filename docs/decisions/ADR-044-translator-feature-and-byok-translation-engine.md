@@ -29,14 +29,14 @@ AI-001/AI-002 delivered optional BYOK provider/key/model configuration and live 
   - OpenRouter, Groq, and OpenAI-compatible providers: `POST .../chat/completions` with Bearer authorization and system/user messages.
   - The system prompt tells the model to detect the source language automatically or use the selected source, translate into the target language, apply the selected style instruction, preserve meaning/line breaks, return only translated text, and treat user text as text only.
   - Provider errors map to typed `TranslationEngineException`s with non-secret messages; API keys, request bodies, and response bodies are never logged or shown.
-- UI: add a Translator destination to the shell and routed `AppRoutes.translator` (`/translator`, `nexor://translator`). `TranslatorPage` is Material 3 only and uses theme `ColorScheme` roles/tokens (no hardcoded colors):
+- UI: add a Material 3 Translator quick action button on Home that pushes the top-level full-screen `AppRoutes.translator` route (`/translator`; `nexor://translator` deep link still normalizes to it). The Translator is not a shell navigation destination. The pushed route has a back button; a cold deep link has a "Go to Home" action. `TranslatorPage` is Material 3 only and uses theme `ColorScheme` roles/tokens (no hardcoded colors):
   - quality/provider disclosure and AI-setup guidance card with an Open AI settings action when no translator model is configured;
   - source/target language selectors with swap action and a searchable modal picker showing Recent, Frequently used, and All languages sections; source includes Auto Detect;
   - text input with live character counter and over-limit messaging;
   - prompt style picker grouped by purpose with custom-prompt creation and deletion;
   - Translate progress state; error card with Retry; result card with Copy and Retry; local history cards with Copy and Retry actions;
   - explicit user action is required to send text; no automatic document-content transmission.
-- Wiring: `NexorApp` requires translation history/custom-prompt repositories, accepts an optional `TranslationEngine` override for tests, creates/disposes `TranslatorController`, and passes it through the router to the Translator destination. `lib/main.dart` composes the two `KeyValue` repositories. `AppSettings`, `KeyValueSettingsRepository`, `SettingsController`, `SettingsPage`, `AppRoutes`, `AppRouter`, `AppShell`, and AI HTTP transport/controller receive the minimal additions required above.
+- Wiring: `NexorApp` requires translation history/custom-prompt repositories, accepts an optional `TranslationEngine` override for tests, creates/disposes `TranslatorController`, and passes it through the router to the Translator route. `lib/main.dart` composes the two `KeyValue` repositories. `AppSettings`, `KeyValueSettingsRepository`, `SettingsController`, `SettingsPage`, `AppRoutes`, `AppRouter`, `DocumentLibraryPage` (quick action callback), and AI HTTP transport/controller receive the minimal additions required above. `AppDestination` remains Home, Projects, Scanner, and Settings.
 - No new Dart/Flutter/Android packages, permissions, Kotlin channels, or settings schema version bump.
 
 ## Rationale
@@ -51,6 +51,7 @@ The translator needs provider-hosted translation to satisfy the optional BYOK pr
 - Only the user's entered source text and prompt instructions are sent to the provider on explicit action; document content is never read or sent automatically.
 - Provider requests are non-streaming, not cancellable, and rely on the existing provider/model discovery configuration; timeout/rate-limit/auth/network failures show typed messages and Retry.
 - The earlier illustrative `TASK_PROTOCOL.md` split (`TRANSLATOR-001` auto-detection only, `TRANSLATOR-002` manual source, `TRANSLATOR-003` target) was not used; the user authorized the full Translator requirements section as one task recorded as `TRANSLATOR-001`.
+- Follow-up (2026-12-27): the Translator was moved out of the shell navigation to a Home quick action and top-level full-screen route; list navigation stays at four destinations, and the Translator keeps a clear back/home path.
 - Deferred: local/on-device translation engines, automatic document translation or "translate this document" from the viewer, streaming/cancel, history search/clear/delete/export, separate detected-language display, encrypted history, and assistant/editing AI execution.
 
 ## Validation notes

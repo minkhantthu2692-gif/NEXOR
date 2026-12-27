@@ -11,7 +11,9 @@ import 'package:universal_document_studio/features/ai/data/key_value_ai_configur
 import 'package:universal_document_studio/features/documents/data/file_store_document_highlight_repository.dart';
 import 'package:universal_document_studio/features/documents/data/file_store_document_note_repository.dart';
 import 'package:universal_document_studio/features/documents/data/file_store_document_repository.dart';
+import 'package:universal_document_studio/features/documents/presentation/document_library_page.dart';
 import 'package:universal_document_studio/features/settings/data/key_value_settings_repository.dart';
+import 'package:universal_document_studio/features/translator/presentation/translator_page.dart';
 import 'package:universal_document_studio/features/translator/data/key_value_custom_translation_prompt_repository.dart';
 import 'package:universal_document_studio/features/translator/data/key_value_translation_history_repository.dart';
 
@@ -67,6 +69,14 @@ void main() {
     expect(find.byType(AppShell), findsOneWidget);
     expect(navigationBar.selectedIndex, AppDestination.home.index);
     expect(navigationBar.destinations, hasLength(AppDestination.values.length));
+    expect(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Translator'),
+      ),
+      findsNothing,
+    );
+    expect(find.byKey(DocumentLibraryPage.translatorButtonKey), findsOneWidget);
     expect(find.text('NEXOR'), findsOneWidget);
     expect(find.byTooltip('Refresh documents'), findsOneWidget);
     expect(find.text('No documents yet'), findsOneWidget);
@@ -101,17 +111,6 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.text('Translator'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-
-    expect(
-      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-      AppDestination.translator.index,
-    );
-    expect(find.text('Text to translate'), findsOneWidget);
-    expect(find.byTooltip('Refresh documents'), findsNothing);
-
     await tester.tap(find.text('Settings'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
@@ -127,6 +126,29 @@ void main() {
 
     expect(find.text('No documents yet'), findsOneWidget);
     expect(find.byTooltip('Refresh documents'), findsOneWidget);
+  });
+
+  testWidgets('opens Translator from the Home quick action outside the shell', (
+    tester,
+  ) async {
+    await setSurfaceSize(tester, const Size(480, 800));
+    await pumpShell(tester);
+
+    await tester.tap(find.byKey(DocumentLibraryPage.translatorButtonKey));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.byType(TranslatorPage), findsOneWidget);
+    expect(find.text('Text to translate'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.byType(TranslatorPage), findsNothing);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.text('No documents yet'), findsOneWidget);
   });
 
   testWidgets('compact widths use bottom NavigationBar only', (tester) async {
@@ -153,6 +175,13 @@ void main() {
     expect(
       navigationRail.destinations,
       hasLength(AppDestination.values.length),
+    );
+    expect(
+      find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.text('Translator'),
+      ),
+      findsNothing,
     );
     expect(find.text('No documents yet'), findsOneWidget);
     expect(find.byTooltip('Refresh documents'), findsOneWidget);

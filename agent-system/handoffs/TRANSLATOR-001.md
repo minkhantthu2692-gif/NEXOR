@@ -1,6 +1,6 @@
 # Handoff — TRANSLATOR-001
 
-- Status: implementation, tests, documentation, state updates, and handoff completed locally; **uncommitted and unpushed** — no commit/push authorization was given.
+- Status: implementation, tests, documentation, state updates, and handoff completed and pushed in commit `1dc26c6` (with `THEME-003` and the Android dynamic-color signed-ARGB normalization change). Follow-up change (Translator entry point moved from shell navigation to a Home quick action) is complete locally but uncommitted/unpushed.
 - Agent/tool: Buffy (Freebuff)
 - Date: 2026-12-27
 
@@ -16,7 +16,7 @@ User asked to read the translator document and implement the Translator feature 
 - Added pure-Dart `TranslatorController`: language/prompt selection, swap, input-limit enforcement before engine calls, translate, retry last request, retry history entry with its original request, local history cap 100 with save-warning behavior, custom prompt add/remove/select, recent/frequent languages derived from history.
 - Extended `AppSettings` with `translatorInputLimit` (default 6000, bounds 100–50000) persisted in schema-v1 settings JSON; extended `KeyValueSettingsRepository`, `SettingsController.setTranslatorInputLimit`, and `SettingsPage` with a Translator input-limit dialog and keyed controls.
 - Added Material 3 `TranslatorPage`, `TranslatorLanguagePicker`, and `TranslatorPromptPicker`: disclosure/setup card with Open AI settings action, source/target selectors with searchable picker (Recent/Frequently used/All languages; Auto Detect for source), live counter/over-limit warning, style picker grouped by category with custom-prompt add/delete, Translate progress, error/retry card, result card with Copy/Retry, and local history cards with Copy/Retry. All colors use theme roles; no hardcoded UI colors.
-- Added Translator destination to `AppShell`, `/translator` route and `nexor://translator` normalization, `NexorApp` translator controller composition/wiring, and `main.dart` repository composition. `NexorApp` accepts an optional `TranslationEngine` override for tests.
+- Added `/translator` route and `nexor://translator` normalization, `NexorApp` translator controller composition/wiring, and `main.dart` repository composition. `NexorApp` accepts an optional `TranslationEngine` override for tests. (Initially added as a fifth `AppShell` destination; follow-up below moves it to a Home quick action and top-level full-screen route.)
 - Added/updated tests (31 new test cases; total 524) across translator domain/data/application/presentation plus settings and app routing/shell coverage.
 
 ## Files changed
@@ -66,7 +66,7 @@ Not changed by this task:
 - Used existing AI task model routing (`AiTask.translator`) and provider endpoints; no hardcoded model catalog and no new packages.
 - Stored history/custom prompts as strict schema-v1 JSON in app-private `KeyValueStore`; settings stay schema v1 with defaulted `translatorInputLimit` and range validation.
 - Derived recent/frequent languages from stored history instead of adding another persisted schema.
-- Added a fifth primary shell destination Translator and `/translator`/`nexor://translator` deep-link normalization.
+- Initially added a fifth primary shell destination Translator; follow-up moved it to a Home quick action with a top-level `/translator` route and kept `nexor://translator` normalization.
 - Followed AGENTS one-task boundary: no commit/push, no unrelated refactoring, existing theme/document/AI behavior preserved.
 
 ## Validation actually run
@@ -99,5 +99,17 @@ Not changed by this task:
 ## Suggested next task (not authorized)
 
 - Review and commit/push the uncommitted local work (`TRANSLATOR-001`, `THEME-003`, and the pre-existing dynamic color adapter change) if the user authorizes it, then validate the Translator flow on an Android device with a real configured provider. Await user instruction.
+
+## Follow-up (2026-12-27): Translator entry point
+
+- User requested: put the Translator button on the Home tab as a quick action button, not in the bottom/navigation destinations.
+- Removed the `AppDestination.translator` shell destination; `AppDestination` is again Home, Projects, Scanner, Settings.
+- `/translator` is now a top-level full-screen route above the shell with its own app bar: back button when pushed, "Go to Home" on a cold deep link.
+- `DocumentLibraryPage` accepts `onOpenTranslator` and shows a Material 3 `FilledButton.tonalIcon` Translator quick action (`translatorButtonKey`) above the library content; `app_router.dart` wires it to `context.push(AppRoutes.translator)`.
+- `nexor://translator` and `/translator` normalization are unchanged.
+- Tests updated/added in `test/app/app_shell_test.dart` and `test/app/app_routing_test.dart`: navigation has no Translator destination; the Home quick action opens Translator outside the shell and Back returns Home; a deep-linked Translator shows "Go to Home" and returns Home.
+- Validation: `dart format --output=none --set-exit-if-changed .` passed; `flutter analyze` passed (`No issues found!`); focused app shell/routing tests passed (16); document library app/page tests passed (88); `flutter test -r compact` passed (526 tests). No APK rebuild or on-device visual/touch check for this follow-up.
+- Updated ADR-044, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/TECH_STACK.md`, `README.md`, `quick-start-prompt.md`, and `agent-system/state/*`.
+- Follow-up commit status: uncommitted/unpushed at handoff time.
 
 **Required final state: STOPPED — waiting for user instruction.**

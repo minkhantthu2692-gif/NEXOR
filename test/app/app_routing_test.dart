@@ -215,6 +215,29 @@ void main() {
       expect(find.text('Theme'), findsOneWidget);
     });
 
+    testWidgets('opens a deep-linked Translator page outside the shell', (
+      tester,
+    ) async {
+      await _setCompactSurface(tester);
+      final repository = FileStoreDocumentRepository(InMemoryFileStore());
+
+      await _pumpApp(
+        tester,
+        documentRepository: repository,
+        initialLocation: 'nexor://translator',
+      );
+
+      expect(find.text('Text to translate'), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+
+      await tester.tap(find.byTooltip('Go to Home'));
+      await _settle(tester);
+
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.text('No documents yet'), findsOneWidget);
+      expect(find.byType(DocumentLibraryPage), findsOneWidget);
+    });
+
     testWidgets('shows the viewer error for a missing deep-linked document', (
       tester,
     ) async {

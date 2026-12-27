@@ -2,8 +2,8 @@
 
 None in progress. No task is authorized.
 
-`TRANSLATOR-001` (Translator feature per PRODUCT_REQUIREMENTS, BYOK engine, ADR-044, 524 tests passing locally) implementation, tests, docs, state, and handoff are complete locally, but the changes are uncommitted and unpushed — no commit/push authorization was given.
+`TRANSLATOR-001` (Translator feature per PRODUCT_REQUIREMENTS, BYOK engine, ADR-044), `THEME-003` (Custom color palettes, ADR-043), and the Android signed-ARGB dynamic-color normalization fix are committed and pushed in `1dc26c6`.
 
-`THEME-003` (built-in Custom Color Palette System UI and visibility behavior; ADR-043; 493-test base) is also complete locally but uncommitted and unpushed from before `TRANSLATOR-001`.
+A follow-up requested by the user is complete locally but uncommitted/unpushed: the Translator entry moved from shell navigation to a Home quick action button, with `/translator` as a top-level full-screen route. 526 tests pass; analyzer and format clean.
 
-A pre-existing uncommitted signed-ARGB normalization change in `lib/platform/theme/android_dynamic_color_source.dart` and its test remains untouched. Await explicit user authorization before committing/pushing or starting any next task.
+Await explicit user authorization before committing/pushing the follow-up or starting any next task.

@@ -33,6 +33,7 @@ class DocumentLibraryPage extends StatefulWidget {
     this.documentHighlightRepository,
     this.documentContentEditor,
     this.onOpenDocument,
+    this.onOpenTranslator,
   });
 
   final DocumentLibraryController controller;
@@ -44,6 +45,9 @@ class DocumentLibraryPage extends StatefulWidget {
   final DocumentContentEditor? documentContentEditor;
   final ValueChanged<Document>? onOpenDocument;
 
+  /// Opens the Translator when provided; the button is hidden otherwise.
+  final VoidCallback? onOpenTranslator;
+
   static const Key loadingViewKey = Key('document-library-loading');
   static const Key emptyViewKey = Key('document-library-empty');
   static const Key errorViewKey = Key('document-library-error');
@@ -51,6 +55,8 @@ class DocumentLibraryPage extends StatefulWidget {
   static const Key retryButtonKey = Key('document-library-retry-button');
   static const Key listKey = Key('document-library-list');
   static const Key createButtonKey = Key('document-library-create-button');
+  static const Key translatorButtonKey =
+      Key('document-library-translator-button');
 
   @override
   State<DocumentLibraryPage> createState() => _DocumentLibraryPageState();
@@ -150,25 +156,34 @@ class _DocumentLibraryPageState extends State<DocumentLibraryPage> {
       child: Stack(
         children: [
           Positioned.fill(
-            child: switch (controller.status) {
-              DocumentLibraryStatus.loading => const _LibraryLoadingView(),
-              DocumentLibraryStatus.error => controller.documents.isEmpty
-                  ? _LibraryErrorView(
-                      error: controller.loadError,
-                      onRetry: _retry,
-                    )
-                  : _LibraryList(
-                      documents: controller.documents,
-                      onRetry: _retry,
-                      onOpen: _openDocument,
-                    ),
-              DocumentLibraryStatus.ready => controller.documents.isEmpty
-                  ? const _LibraryEmptyView()
-                  : _LibraryList(
-                      documents: controller.documents,
-                      onOpen: _openDocument,
-                    ),
-            },
+            child: Column(
+              children: [
+                if (widget.onOpenTranslator != null)
+                  _QuickActions(onOpenTranslator: widget.onOpenTranslator!),
+                Expanded(
+                  child: switch (controller.status) {
+                    DocumentLibraryStatus.loading =>
+                      const _LibraryLoadingView(),
+                    DocumentLibraryStatus.error => controller.documents.isEmpty
+                        ? _LibraryErrorView(
+                            error: controller.loadError,
+                            onRetry: _retry,
+                          )
+                        : _LibraryList(
+                            documents: controller.documents,
+                            onRetry: _retry,
+                            onOpen: _openDocument,
+                          ),
+                    DocumentLibraryStatus.ready => controller.documents.isEmpty
+                        ? const _LibraryEmptyView()
+                        : _LibraryList(
+                            documents: controller.documents,
+                            onOpen: _openDocument,
+                          ),
+                  },
+                ),
+              ],
+            ),
           ),
           if (canCreate)
             Positioned(
@@ -188,6 +203,34 @@ class _DocumentLibraryPageState extends State<DocumentLibraryPage> {
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickActions extends StatelessWidget {
+  const _QuickActions({required this.onOpenTranslator});
+
+  final VoidCallback onOpenTranslator;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        NexorSpacing.lg,
+        NexorSpacing.lg,
+        NexorSpacing.lg,
+        0,
+      ),
+      child: Row(
+        children: [
+          FilledButton.tonalIcon(
+            key: DocumentLibraryPage.translatorButtonKey,
+            onPressed: onOpenTranslator,
+            icon: const Icon(Icons.translate),
+            label: const Text('Translator'),
+          ),
         ],
       ),
     );

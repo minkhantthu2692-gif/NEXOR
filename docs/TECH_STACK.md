@@ -97,7 +97,7 @@ Do not add a dependency just because it is popular.
 
 - Moved Translator out of the shell navigation into a top-level full-screen `/translator` route opened from a Home quick action (`DocumentLibraryPage.translatorButtonKey`); `AppDestination` is back to Home, Projects, Scanner, Settings. No new dependency, platform code, or schema change.
 - `dart format --output=none --set-exit-if-changed .` passed; `flutter analyze` passed (`No issues found!`); `flutter test test/app/app_shell_test.dart test/app/app_routing_test.dart -r compact` passed (16 tests, including 2 new); `flutter test test/app/app_document_library_test.dart test/features/documents/presentation/document_library_page_test.dart -r compact` passed (88 tests); `flutter test -r compact` passed (526 tests: 2 new).
-- No on-device visual/touch verification of the Home quick action or full-screen Translator app bar was performed for this follow-up; the APK was not rebuilt for this change.
+- `flutter build apk --debug --target-platform android-arm64` passed; `adb -s 9d95m7vg7xydnnib install -r -t` installed the APK on the USB device (a first attempt without `-t` failed with `INSTALL_FAILED_USER_RESTRICTED`); the app launched and `MainActivity` resumed. No on-device visual/touch verification of the Home quick action or full-screen Translator app bar was performed; no screen was viewed or tapped.
 
 ## Validation for TRANSLATOR-001
 

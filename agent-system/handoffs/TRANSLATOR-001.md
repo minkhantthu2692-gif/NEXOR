@@ -1,6 +1,6 @@
 # Handoff — TRANSLATOR-001
 
-- Status: implementation, tests, documentation, state updates, and handoff completed and pushed in commit `1dc26c6` (with `THEME-003` and the Android dynamic-color signed-ARGB normalization change). Follow-up change (Translator entry point moved from shell navigation to a Home quick action) is complete locally but uncommitted/unpushed.
+- Status: implementation, tests, documentation, state updates, and handoff completed and pushed in commit `1dc26c6` (with `THEME-003` and the Android dynamic-color signed-ARGB normalization change). Follow-up change (Translator entry point moved from shell navigation to a Home quick action) is committed and pushed in `8c58d07`.
 - Agent/tool: Buffy (Freebuff)
 - Date: 2026-12-27
 
@@ -110,6 +110,6 @@ Not changed by this task:
 - Tests updated/added in `test/app/app_shell_test.dart` and `test/app/app_routing_test.dart`: navigation has no Translator destination; the Home quick action opens Translator outside the shell and Back returns Home; a deep-linked Translator shows "Go to Home" and returns Home.
 - Validation: `dart format --output=none --set-exit-if-changed .` passed; `flutter analyze` passed (`No issues found!`); focused app shell/routing tests passed (16); document library app/page tests passed (88); `flutter test -r compact` passed (526 tests). No APK rebuild or on-device visual/touch check for this follow-up.
 - Updated ADR-044, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/TECH_STACK.md`, `README.md`, `quick-start-prompt.md`, and `agent-system/state/*`.
-- Follow-up commit status: uncommitted/unpushed at handoff time.
+- Follow-up commit status: committed and pushed in `8c58d07` (`feat: move Translator to Home quick action (TRANSLATOR-001 follow-up)`). Debug APK rebuilt with `flutter build apk --debug --target-platform android-arm64`, installed on device `9d95m7vg7xydnnib` with `adb install -r -t` (first attempt without `-t` failed with `INSTALL_FAILED_USER_RESTRICTED`), and launched (`MainActivity` resumed). No on-device visual/touch check was done.
 
 **Required final state: STOPPED — waiting for user instruction.**

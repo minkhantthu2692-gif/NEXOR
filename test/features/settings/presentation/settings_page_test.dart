@@ -5,6 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:universal_document_studio/app/app.dart';
 import 'package:universal_document_studio/core/storage/testing/in_memory_file_store.dart';
 import 'package:universal_document_studio/core/storage/testing/in_memory_key_value_store.dart';
+import 'package:universal_document_studio/core/storage/testing/in_memory_secret_store.dart';
+import 'package:universal_document_studio/core/theme/dynamic_color.dart';
+import 'package:universal_document_studio/design_system/design_system.dart';
+import 'package:universal_document_studio/features/ai/data/http_ai_provider_gateway.dart';
+import 'package:universal_document_studio/features/ai/data/key_value_ai_configuration_repository.dart';
 import 'package:universal_document_studio/features/documents/data/file_store_document_highlight_repository.dart';
 import 'package:universal_document_studio/features/documents/data/file_store_document_note_repository.dart';
 import 'package:universal_document_studio/features/documents/data/file_store_document_repository.dart';
@@ -13,6 +18,21 @@ import 'package:universal_document_studio/features/settings/domain/app_settings.
 import 'package:universal_document_studio/features/settings/domain/settings_exceptions.dart';
 import 'package:universal_document_studio/features/settings/domain/settings_repository.dart';
 import 'package:universal_document_studio/features/settings/presentation/settings_page.dart';
+
+import '../../../support/dynamic_color_fixtures.dart';
+
+final class _FakeDynamicColorSource implements DynamicColorSource {
+  _FakeDynamicColorSource(this.palettes);
+
+  final DynamicColorPalettes? palettes;
+  int readCount = 0;
+
+  @override
+  Future<DynamicColorPalettes?> readPalettes() async {
+    readCount++;
+    return palettes;
+  }
+}
 
 final class _PendingLoadRepository implements SettingsRepository {
   final Completer<AppSettings> loadCompleter = Completer<AppSettings>();
@@ -42,8 +62,11 @@ void main() {
     animationsEnabled: false,
   );
 
-  void useCompactViewport(WidgetTester tester) {
-    tester.view.physicalSize = const Size(480, 800);
+  void useCompactViewport(
+    WidgetTester tester, {
+    Size size = const Size(480, 800),
+  }) {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -56,12 +79,20 @@ void main() {
 
   Future<void> pumpApp(
     WidgetTester tester,
-    SettingsRepository repository,
-  ) async {
-    useCompactViewport(tester);
+    SettingsRepository repository, {
+    DynamicColorSource dynamicColorSource =
+        const UnsupportedDynamicColorSource(),
+    Size viewport = const Size(480, 800),
+  }) async {
+    useCompactViewport(tester, size: viewport);
     await tester.pumpWidget(
       NexorApp(
         settingsRepository: repository,
+        aiConfigurationRepository: KeyValueAiConfigurationRepository(
+          InMemoryKeyValueStore(),
+        ),
+        secretStore: InMemorySecretStore(),
+        aiProviderGateway: const HttpAiProviderGateway(),
         documentRepository: FileStoreDocumentRepository(
           InMemoryFileStore(),
         ),
@@ -71,6 +102,7 @@ void main() {
         documentHighlightRepository: FileStoreDocumentHighlightRepository(
           InMemoryFileStore(),
         ),
+        dynamicColorSource: dynamicColorSource,
       ),
     );
     await settleUi(tester);
@@ -103,12 +135,12 @@ void main() {
 
   testWidgets(
       'settings screen shows current values and disables dynamic '
-      'color', (tester) async {
+      'color when unavailable', (tester) async {
     final store = InMemoryKeyValueStore();
     await KeyValueSettingsRepository(store).save(
       const AppSettings(
         themeMode: AppThemeMode.light,
-        dynamicColorEnabled: false,
+        dynamicColorEnabled: true,
         hapticsEnabled: false,
         animationsEnabled: true,
       ),
@@ -127,7 +159,169 @@ void main() {
     );
     expect(dynamicColor.value, isFalse);
     expect(dynamicColor.onChanged, isNull);
-    expect(find.textContaining('Not yet available'), findsOneWidget);
+    expect(find.textContaining('Not available on this device'), findsOneWidget);
+    expect(
+      tester
+          .widget<MaterialApp>(find.byType(MaterialApp))
+          .theme
+          ?.colorScheme
+          .primary,
+      NexorColors.lightScheme().primary,
+    );
+  });
+
+  testWidgets('enables dynamic color and applies wallpaper schemes', (
+    tester,
+  ) async {
+    final store = InMemoryKeyValueStore();
+    final repository = KeyValueSettingsRepository(store);
+    final palettes = testDynamicColorPalettes();
+    final source = _FakeDynamicColorSource(palettes);
+    await pumpApp(tester, repository, dynamicColorSource: source);
+    await openSettings(tester);
+
+    expect(source.readCount, 1);
+    expect(
+      switchTile(tester, SettingsPage.dynamicColorSwitchKey).onChanged,
+      isNotNull,
+    );
+    expect(find.text('Use colors from your wallpaper.'), findsOneWidget);
+    expect(
+      tester
+          .widget<MaterialApp>(find.byType(MaterialApp))
+          .theme
+          ?.colorScheme
+          .primary,
+      NexorColors.lightScheme().primary,
+    );
+
+    await tester.tap(find.byKey(SettingsPage.dynamicColorSwitchKey));
+    await settleUi(tester);
+
+    expect(
+      switchTile(tester, SettingsPage.dynamicColorSwitchKey).value,
+      isTrue,
+    );
+    expect((await repository.load()).dynamicColorEnabled, isTrue);
+    final dynamicApp = tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(dynamicApp.theme?.colorScheme.primary, Color(palettes.primary[4]));
+    expect(
+      dynamicApp.darkTheme?.colorScheme.primary,
+      Color(palettes.primary[8]),
+    );
+    expect(
+      dynamicApp.theme?.colorScheme.surface,
+      isNot(NexorColors.lightScheme().surface),
+    );
+
+    await tester.tap(find.byKey(SettingsPage.dynamicColorSwitchKey));
+    await settleUi(tester);
+
+    expect((await repository.load()).dynamicColorEnabled, isFalse);
+    expect(
+      tester
+          .widget<MaterialApp>(find.byType(MaterialApp))
+          .theme
+          ?.colorScheme
+          .primary,
+      NexorColors.lightScheme().primary,
+    );
+  });
+
+  testWidgets('applies persisted dynamic color after async availability load', (
+    tester,
+  ) async {
+    final store = InMemoryKeyValueStore();
+    final palettes = testDynamicColorPalettes();
+    await KeyValueSettingsRepository(store).save(
+      const AppSettings(
+        themeMode: AppThemeMode.dark,
+        dynamicColorEnabled: true,
+        hapticsEnabled: true,
+        animationsEnabled: true,
+      ),
+    );
+
+    await pumpApp(
+      tester,
+      KeyValueSettingsRepository(store),
+      dynamicColorSource: _FakeDynamicColorSource(palettes),
+    );
+
+    final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(app.themeMode, ThemeMode.dark);
+    expect(app.theme?.colorScheme.primary, Color(palettes.primary[4]));
+    expect(app.darkTheme?.colorScheme.primary, Color(palettes.primary[8]));
+
+    await openSettings(tester);
+    expect(
+      switchTile(tester, SettingsPage.dynamicColorSwitchKey).value,
+      isTrue,
+    );
+  });
+
+  testWidgets('theme selector fills available width and scales height', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      KeyValueSettingsRepository(InMemoryKeyValueStore()),
+      viewport: const Size(360, 800),
+    );
+    await openSettings(tester);
+
+    final selector = find.byKey(SettingsPage.themeModeSelectorKey);
+    final selectorSize = tester.getSize(selector);
+    final selectorRect = tester.getRect(selector);
+    final cardRect = tester.getRect(
+      find.ancestor(of: selector, matching: find.byType(Card)).first,
+    );
+
+    expect(
+      selectorSize.width,
+      closeTo(cardRect.width - NexorSpacing.lg * 2, 0.01),
+    );
+    expect(
+      selectorRect.left,
+      closeTo(cardRect.left + NexorSpacing.lg, 0.01),
+    );
+    expect(
+      selectorRect.right,
+      closeTo(cardRect.right - NexorSpacing.lg, 0.01),
+    );
+    expect(selectorSize.height, closeTo(50, 0.5));
+    expect(find.text('System'), findsOneWidget);
+    expect(find.text('Light'), findsOneWidget);
+    expect(find.text('Dark'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('theme selector grows on wider devices and large text', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      KeyValueSettingsRepository(InMemoryKeyValueStore()),
+      viewport: const Size(800, 1280),
+    );
+    await openSettings(tester);
+
+    final wideSelector = find.byKey(SettingsPage.themeModeSelectorKey);
+    final unscaledLabelHeight = tester.getSize(find.text('Light')).height;
+    expect(tester.getSize(wideSelector).height, closeTo(60, 0.5));
+
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await settleUi(tester);
+
+    final scaledSize = tester.getSize(wideSelector);
+    expect(scaledSize.height, greaterThanOrEqualTo(64));
+    expect(
+      tester.getSize(find.text('Light')).height,
+      greaterThan(unscaledLabelHeight),
+      reason: 'Labels should scale up with the system text setting.',
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('changing theme mode updates MaterialApp and persists', (
@@ -271,6 +465,11 @@ void main() {
     await tester.pumpWidget(
       NexorApp(
         settingsRepository: repository,
+        aiConfigurationRepository: KeyValueAiConfigurationRepository(
+          InMemoryKeyValueStore(),
+        ),
+        secretStore: InMemorySecretStore(),
+        aiProviderGateway: const HttpAiProviderGateway(),
         documentRepository: FileStoreDocumentRepository(
           InMemoryFileStore(),
         ),
@@ -296,5 +495,27 @@ void main() {
 
     expect(find.text('Loading settings…'), findsNothing);
     expect(find.text('Appearance'), findsOneWidget);
+  });
+
+  testWidgets('settings screen includes the AI configuration section', (
+    tester,
+  ) async {
+    await pumpApp(tester, KeyValueSettingsRepository(InMemoryKeyValueStore()));
+    await openSettings(tester);
+
+    await tester.scrollUntilVisible(
+      find.text('No AI providers configured yet.'),
+      300,
+      scrollable: find.descendant(
+        of: find.byType(SettingsPage),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await settleUi(tester);
+
+    expect(find.text('Providers'), findsOneWidget);
+    expect(find.text('Model usage'), findsOneWidget);
+    expect(find.text('Global default model'), findsOneWidget);
+    expect(find.text('Not set'), findsOneWidget);
   });
 }

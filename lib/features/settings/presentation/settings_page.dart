@@ -1,16 +1,26 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../../../design_system/design_system.dart';
+import '../../ai/application/ai_configuration_controller.dart';
+import '../../ai/presentation/ai_settings_section.dart';
 import '../application/settings_controller.dart';
 import '../domain/app_settings.dart';
 import '../domain/settings_exceptions.dart';
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key, required this.controller});
+  const SettingsPage({
+    super.key,
+    required this.controller,
+    required this.aiController,
+    this.dynamicColorAvailable = false,
+  });
 
   final SettingsController controller;
+  final AiConfigurationController aiController;
+  final bool dynamicColorAvailable;
 
   static const Key themeModeSelectorKey = Key('settings-theme-mode-selector');
   static const Key dynamicColorSwitchKey = Key('settings-dynamic-color-switch');
@@ -64,7 +74,11 @@ class _SettingsPageState extends State<SettingsPage> {
             onRetry: () => unawaited(controller.load()),
             onReset: () => unawaited(controller.resetToDefaults()),
           ),
-        SettingsStatus.ready => _SettingsContent(controller: controller),
+        SettingsStatus.ready => _SettingsContent(
+            controller: controller,
+            aiController: widget.aiController,
+            dynamicColorAvailable: widget.dynamicColorAvailable,
+          ),
       },
     );
   }
@@ -179,9 +193,26 @@ class _SettingsLoadErrorView extends StatelessWidget {
 }
 
 class _SettingsContent extends StatelessWidget {
-  const _SettingsContent({required this.controller});
+  const _SettingsContent({
+    required this.controller,
+    required this.aiController,
+    required this.dynamicColorAvailable,
+  });
 
   final SettingsController controller;
+  final AiConfigurationController aiController;
+  final bool dynamicColorAvailable;
+
+  double _themeSelectorHeight(BuildContext context, TextStyle? labelStyle) {
+    final size = MediaQuery.sizeOf(context);
+    final shortestSide = math.min(size.width, size.height);
+    final scaledForDevice = 50 + (shortestSide - 360) * 0.04;
+    final lineHeight =
+        MediaQuery.textScalerOf(context).scale(labelStyle?.fontSize ?? 14) *
+            (labelStyle?.height ?? 1.43);
+    final accessibleHeight = lineHeight + NexorSpacing.xxl;
+    return math.max(scaledForDevice.clamp(48.0, 60.0), accessibleHeight);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -192,6 +223,17 @@ class _SettingsContent extends StatelessWidget {
     final sectionStyle = theme.textTheme.titleSmall?.copyWith(
       color: colorScheme.primary,
       fontWeight: FontWeight.w600,
+    );
+    final selectorLabelStyle = theme.textTheme.labelLarge?.copyWith(
+      fontWeight: FontWeight.w600,
+    );
+    final selectorHeight = _themeSelectorHeight(context, selectorLabelStyle);
+    final selectorLineHeight = MediaQuery.textScalerOf(context)
+            .scale(selectorLabelStyle?.fontSize ?? 14) *
+        (selectorLabelStyle?.height ?? 1.43);
+    final selectorVerticalPadding = math.max(
+      NexorSpacing.xs,
+      (selectorHeight - selectorLineHeight) / 2,
     );
 
     return ListView(
@@ -230,6 +272,18 @@ class _SettingsContent extends StatelessWidget {
                     const SizedBox(height: NexorSpacing.md),
                     SegmentedButton<AppThemeMode>(
                       key: SettingsPage.themeModeSelectorKey,
+                      expandedInsets: EdgeInsets.zero,
+                      style: SegmentedButton.styleFrom(
+                        minimumSize: Size.fromHeight(selectorHeight),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: NexorSpacing.xs,
+                          vertical: selectorVerticalPadding,
+                        ),
+                        textStyle: selectorLabelStyle,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(NexorRadii.large),
+                        ),
+                      ),
                       segments: const <ButtonSegment<AppThemeMode>>[
                         ButtonSegment(
                           value: AppThemeMode.system,
@@ -261,16 +315,22 @@ class _SettingsContent extends StatelessWidget {
                 ),
               ),
               const Divider(height: 1),
-              const SwitchListTile(
+              SwitchListTile(
                 key: SettingsPage.dynamicColorSwitchKey,
-                title: Text('Dynamic color'),
+                title: const Text('Dynamic color'),
                 subtitle: Text(
-                  'Uses wallpaper colors on supported Android devices. '
-                  'Not yet available.',
+                  dynamicColorAvailable
+                      ? 'Use colors from your wallpaper.'
+                      : 'Uses wallpaper colors on Android 12 and newer. '
+                          'Not available on this device.',
                 ),
-                value: false,
-                onChanged: null,
-                contentPadding: EdgeInsets.symmetric(
+                value: dynamicColorAvailable && settings.dynamicColorEnabled,
+                onChanged: isBusy || !dynamicColorAvailable
+                    ? null
+                    : (value) => unawaited(
+                          controller.setDynamicColorEnabled(value),
+                        ),
+                contentPadding: const EdgeInsets.symmetric(
                   horizontal: NexorSpacing.lg,
                 ),
               ),
@@ -321,6 +381,8 @@ class _SettingsContent extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: NexorSpacing.xxl),
+        AiSettingsSection(controller: aiController),
         const SizedBox(height: NexorSpacing.xxl),
         Text(
           'Settings are saved on this device.',

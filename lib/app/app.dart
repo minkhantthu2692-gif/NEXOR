@@ -3,7 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/storage/secret_store.dart';
+import '../core/theme/dynamic_color.dart';
 import '../design_system/design_system.dart';
+import '../features/ai/application/ai_configuration_controller.dart';
+import '../features/ai/domain/ai_configuration_repository.dart';
+import '../features/ai/domain/ai_provider_gateway.dart';
 import '../features/documents/application/document_library_controller.dart';
 import '../features/documents/domain/document_highlight_repository.dart';
 import '../features/documents/domain/document_note_repository.dart';
@@ -17,44 +22,97 @@ class NexorApp extends StatefulWidget {
   const NexorApp({
     super.key,
     required this.settingsRepository,
+    required this.aiConfigurationRepository,
+    required this.secretStore,
+    required this.aiProviderGateway,
     required this.documentRepository,
     required this.documentNoteRepository,
     required this.documentHighlightRepository,
+    this.dynamicColorSource = const UnsupportedDynamicColorSource(),
     this.initialLocation,
   });
 
   final SettingsRepository settingsRepository;
+  final AiConfigurationRepository aiConfigurationRepository;
+  final SecretStore secretStore;
+  final AiProviderGateway aiProviderGateway;
   final DocumentRepository documentRepository;
   final DocumentNoteRepository documentNoteRepository;
   final DocumentHighlightRepository documentHighlightRepository;
+  final DynamicColorSource dynamicColorSource;
   final String? initialLocation;
 
   @override
   State<NexorApp> createState() => _NexorAppState();
 }
 
-class _NexorAppState extends State<NexorApp> {
+class _NexorAppState extends State<NexorApp> with WidgetsBindingObserver {
   late final SettingsController _settingsController;
+  late final AiConfigurationController _aiConfigurationController;
   late final DocumentLibraryController _documentLibraryController;
   late final GoRouter _router;
+  final ValueNotifier<bool> _dynamicColorAvailable = ValueNotifier<bool>(
+    false,
+  );
+  DynamicColorPalettes? _dynamicPalettes;
+  bool _isLoadingDynamicColors = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _settingsController = SettingsController(widget.settingsRepository)
       ..addListener(_onSettingsChanged);
+    _aiConfigurationController = AiConfigurationController(
+      repository: widget.aiConfigurationRepository,
+      secretStore: widget.secretStore,
+      providerGateway: widget.aiProviderGateway,
+    );
     _documentLibraryController = DocumentLibraryController(
       widget.documentRepository,
     );
     _router = createNexorRouter(
       settingsController: _settingsController,
+      aiConfigurationController: _aiConfigurationController,
       documentLibraryController: _documentLibraryController,
       documentNoteRepository: widget.documentNoteRepository,
       documentHighlightRepository: widget.documentHighlightRepository,
+      dynamicColorAvailable: _dynamicColorAvailable,
       initialLocation: widget.initialLocation,
     );
     unawaited(_settingsController.load());
+    unawaited(_aiConfigurationController.load());
     unawaited(_documentLibraryController.load());
+    unawaited(_refreshDynamicColors());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshDynamicColors());
+    }
+  }
+
+  Future<void> _refreshDynamicColors() async {
+    if (_isLoadingDynamicColors) {
+      return;
+    }
+    _isLoadingDynamicColors = true;
+    DynamicColorPalettes? palettes;
+    try {
+      palettes = await widget.dynamicColorSource.readPalettes();
+    } on Object {
+      palettes = null;
+    } finally {
+      _isLoadingDynamicColors = false;
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _dynamicPalettes = palettes;
+    });
+    _dynamicColorAvailable.value = palettes != null;
   }
 
   void _onSettingsChanged() {
@@ -65,10 +123,13 @@ class _NexorAppState extends State<NexorApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _dynamicColorAvailable.dispose();
     _router.dispose();
     _settingsController
       ..removeListener(_onSettingsChanged)
       ..dispose();
+    _aiConfigurationController.dispose();
     _documentLibraryController.dispose();
     super.dispose();
   }
@@ -83,12 +144,20 @@ class _NexorAppState extends State<NexorApp> {
 
   @override
   Widget build(BuildContext context) {
+    final settings = _settingsController.settings;
+    final palettes = settings.dynamicColorEnabled ? _dynamicPalettes : null;
     return MaterialApp.router(
       title: 'NEXOR',
       debugShowCheckedModeBanner: false,
-      theme: NexorTheme.light(),
-      darkTheme: NexorTheme.dark(),
-      themeMode: _themeModeFor(_settingsController.settings.themeMode),
+      theme: NexorTheme.light(
+        colorScheme:
+            palettes == null ? null : NexorDynamicColors.light(palettes),
+      ),
+      darkTheme: NexorTheme.dark(
+        colorScheme:
+            palettes == null ? null : NexorDynamicColors.dark(palettes),
+      ),
+      themeMode: _themeModeFor(settings.themeMode),
       routerConfig: _router,
     );
   }

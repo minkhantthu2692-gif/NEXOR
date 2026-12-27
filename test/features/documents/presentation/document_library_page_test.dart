@@ -4943,12 +4943,13 @@ void main() {
     expect(find.text('Remove selection highlight'), findsNothing);
   });
 
-  group('document content editor (EDITOR-001)', () {
+  group('document content editor (EDITOR-001, EDITOR-005)', () {
     final editedAt = DateTime.utc(2026, 12, 26, 12);
 
     Document editableDocument({
       String id = 'doc-edit',
       List<DocumentBlock>? blocks,
+      bool titled = true,
     }) {
       return _document(
         id,
@@ -4956,7 +4957,7 @@ void main() {
         sections: <DocumentSection>[
           DocumentSection(
             id: 'section-$id',
-            title: 'Intro',
+            title: titled ? 'Intro' : null,
             blocks: blocks ??
                 <DocumentBlock>[
                   ParagraphBlock(
@@ -4974,8 +4975,13 @@ void main() {
       );
     }
 
-    DocumentContentEditor contentEditor() {
-      return DocumentContentEditor(clock: () => editedAt);
+    DocumentContentEditor contentEditor({
+      DocumentParagraphIdGenerator? idGenerator,
+    }) {
+      return DocumentContentEditor(
+        clock: () => editedAt,
+        idGenerator: idGenerator,
+      );
     }
 
     Future<void> openEditor(WidgetTester tester) async {
@@ -5216,7 +5222,45 @@ void main() {
     });
 
     testWidgets(
-        'shows an empty editor message for documents without paragraphs',
+        'shows an actionable empty editor for documents without paragraphs',
+        (tester) async {
+      final repository = _FakeDocumentRepository(
+        documents: <Document>[
+          editableDocument(
+            blocks: const <DocumentBlock>[],
+            titled: false,
+          ),
+        ],
+      );
+      final controller = DocumentLibraryController(repository);
+      addTearDown(controller.dispose);
+
+      unawaited(controller.load());
+      await _pumpLibrary(tester, controller);
+      await _settle(tester);
+      await _openDocumentCard(tester, 'doc-edit');
+      await _settle(tester);
+      await openEditor(tester);
+
+      expect(find.byKey(DocumentEditorPage.emptyContentKey), findsOneWidget);
+      expect(find.text('No paragraphs to edit'), findsOneWidget);
+      expect(
+        find.byKey(
+          DocumentEditorPage.addParagraphButtonKey('section-doc-edit'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(DocumentEditorPage.saveButtonKey), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(DocumentEditorPage.saveButtonKey))
+            .onPressed,
+        isNull,
+      );
+    });
+
+    testWidgets(
+        'shows a section add action when a titled section has no paragraphs',
         (tester) async {
       final repository = _FakeDocumentRepository(
         documents: <Document>[
@@ -5233,15 +5277,229 @@ void main() {
       await _settle(tester);
       await openEditor(tester);
 
-      expect(find.byKey(DocumentEditorPage.emptyContentKey), findsOneWidget);
-      expect(find.text('No paragraphs to edit'), findsOneWidget);
-      expect(find.byKey(DocumentEditorPage.saveButtonKey), findsOneWidget);
+      expect(find.byKey(DocumentEditorPage.emptyContentKey), findsNothing);
+      expect(find.text('Intro'), findsOneWidget);
+      expect(
+        find.byKey(
+          DocumentEditorPage.addParagraphButtonKey('section-doc-edit'),
+        ),
+        findsOneWidget,
+      );
       expect(
         tester
             .widget<IconButton>(find.byKey(DocumentEditorPage.saveButtonKey))
             .onPressed,
         isNull,
       );
+    });
+
+    testWidgets(
+        'adds a paragraph to an empty document and shows it in the viewer',
+        (tester) async {
+      final repository = _FakeDocumentRepository(
+        documents: <Document>[
+          editableDocument(
+            blocks: const <DocumentBlock>[],
+            titled: false,
+          ),
+        ],
+      );
+      final controller = DocumentLibraryController(repository);
+      addTearDown(controller.dispose);
+
+      unawaited(controller.load());
+      await _pumpLibrary(
+        tester,
+        controller,
+        documentContentEditor: contentEditor(
+          idGenerator: (_) => 'block-added',
+        ),
+      );
+      await _settle(tester);
+      await _openDocumentCard(tester, 'doc-edit');
+      await _settle(tester);
+      await openEditor(tester);
+
+      final addButton = find.byKey(
+        DocumentEditorPage.addParagraphButtonKey('section-doc-edit'),
+      );
+      await tester.ensureVisible(addButton);
+      await tester.tap(addButton);
+      await tester.pump();
+
+      expect(find.byKey(DocumentEditorPage.emptyContentKey), findsNothing);
+      final field = find.byKey(
+        DocumentEditorPage.paragraphFieldKey('block-added'),
+      );
+      expect(field, findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(DocumentEditorPage.saveButtonKey))
+            .onPressed,
+        isNotNull,
+      );
+
+      await tester.enterText(field, 'Brand new paragraph');
+      await tester.pump();
+      await tester.tap(find.byKey(DocumentEditorPage.saveButtonKey));
+      await tester.pumpAndSettle();
+
+      expect(repository.updateCalls, hasLength(1));
+      final updated = repository.updateCalls.single;
+      expect(updated.metadata.updatedAt, editedAt);
+      expect(updated.sections.single.blocks, hasLength(1));
+      final added = updated.sections.single.blocks.single as ParagraphBlock;
+      expect(added.id, 'block-added');
+      expect(added.runs, <TextRun>[TextRun(text: 'Brand new paragraph')]);
+      expect(added.alignment, ParagraphAlignment.start);
+      expect(find.text('Changes saved'), findsOneWidget);
+
+      await _tapBack(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DocumentEditorPage), findsNothing);
+      expect(find.byType(DocumentViewerPage), findsOneWidget);
+      final viewerText = tester.widget<Text>(
+        find.byKey(
+          const ValueKey<String>('document-viewer-paragraph-block-added'),
+        ),
+      );
+      expect(viewerText.data, 'Brand new paragraph');
+    });
+
+    testWidgets('deletes a paragraph and refreshes the viewer after saving',
+        (tester) async {
+      final repository = _FakeDocumentRepository(
+        documents: <Document>[editableDocument()],
+      );
+      final controller = DocumentLibraryController(repository);
+      addTearDown(controller.dispose);
+
+      unawaited(controller.load());
+      await _pumpLibrary(
+        tester,
+        controller,
+        documentContentEditor: contentEditor(),
+      );
+      await _settle(tester);
+      await _openDocumentCard(tester, 'doc-edit');
+      await _settle(tester);
+      await openEditor(tester);
+
+      final deleteButton = find.byKey(
+        DocumentEditorPage.deleteParagraphButtonKey('block-doc-edit'),
+      );
+      await tester.ensureVisible(deleteButton);
+      await tester.tap(deleteButton);
+      await tester.pump();
+
+      expect(
+        find.byKey(DocumentEditorPage.paragraphFieldKey('block-doc-edit')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(DocumentEditorPage.paragraphFieldKey('block-doc-edit-2')),
+        findsOneWidget,
+      );
+      expect(repository.updateCalls, isEmpty);
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(DocumentEditorPage.saveButtonKey))
+            .onPressed,
+        isNotNull,
+      );
+
+      await tester.tap(find.byKey(DocumentEditorPage.saveButtonKey));
+      await tester.pumpAndSettle();
+
+      expect(repository.updateCalls, hasLength(1));
+      final updated = repository.updateCalls.single;
+      expect(updated.metadata.updatedAt, editedAt);
+      expect(updated.sections.single.blocks, hasLength(1));
+      final remaining = updated.sections.single.blocks.single as ParagraphBlock;
+      expect(remaining.id, 'block-doc-edit-2');
+      expect(remaining.runs, <TextRun>[TextRun(text: 'Second paragraph')]);
+      expect(remaining.alignment, ParagraphAlignment.center);
+
+      await _tapBack(tester);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(
+          const ValueKey<String>('document-viewer-paragraph-block-doc-edit'),
+        ),
+        findsNothing,
+      );
+      final viewerText = tester.widget<Text>(
+        find.byKey(
+          const ValueKey<String>(
+            'document-viewer-paragraph-block-doc-edit-2',
+          ),
+        ),
+      );
+      expect(viewerText.data, 'Second paragraph');
+    });
+
+    testWidgets(
+        'shows the empty editor after deleting the last paragraph and saves '
+        'the empty document', (tester) async {
+      final repository = _FakeDocumentRepository(
+        documents: <Document>[
+          editableDocument(
+            blocks: <DocumentBlock>[
+              ParagraphBlock(
+                id: 'block-only',
+                runs: <TextRun>[TextRun(text: 'Only paragraph')],
+              ),
+            ],
+            titled: false,
+          ),
+        ],
+      );
+      final controller = DocumentLibraryController(repository);
+      addTearDown(controller.dispose);
+
+      unawaited(controller.load());
+      await _pumpLibrary(
+        tester,
+        controller,
+        documentContentEditor: contentEditor(),
+      );
+      await _settle(tester);
+      await _openDocumentCard(tester, 'doc-edit');
+      await _settle(tester);
+      await openEditor(tester);
+
+      final deleteButton = find.byKey(
+        DocumentEditorPage.deleteParagraphButtonKey('block-only'),
+      );
+      await tester.ensureVisible(deleteButton);
+      await tester.tap(deleteButton);
+      await tester.pump();
+
+      expect(find.byKey(DocumentEditorPage.emptyContentKey), findsOneWidget);
+      expect(find.text('No paragraphs to edit'), findsOneWidget);
+      expect(
+        find.byKey(
+          DocumentEditorPage.addParagraphButtonKey('section-doc-edit'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(DocumentEditorPage.saveButtonKey));
+      await tester.pumpAndSettle();
+
+      expect(repository.updateCalls, hasLength(1));
+      final updated = repository.updateCalls.single;
+      expect(updated.metadata.updatedAt, editedAt);
+      expect(updated.sections.single.blocks, isEmpty);
+
+      await _tapBack(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DocumentViewerPage), findsOneWidget);
+      expect(find.byKey(DocumentViewerPage.emptyContentKey), findsOneWidget);
+      expect(find.text('No content yet'), findsOneWidget);
     });
   });
 }

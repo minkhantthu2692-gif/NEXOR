@@ -15,10 +15,11 @@ enum _EditorStatus { loading, ready, error }
 
 /// Minimal Material 3 content editor for one local document.
 ///
-/// Scope (EDITOR-001): edit the visible text of existing paragraphs and set
-/// each paragraph's horizontal alignment (start, center, end). It does not add,
-/// remove, split, merge, or reorder paragraphs, sections, or pages, and it does
-/// not edit metadata, pages, or provenance.
+/// Scope (EDITOR-001, EDITOR-005): edit the visible text of paragraphs, set
+/// each paragraph's horizontal alignment (start, center, end), append empty
+/// paragraphs to existing sections, and remove paragraphs. It does not split,
+/// merge, or reorder paragraphs, sections, or pages; it does not add or remove
+/// sections; and it does not edit metadata, pages, or provenance.
 class DocumentEditorPage extends StatefulWidget {
   const DocumentEditorPage({
     super.key,
@@ -42,6 +43,10 @@ class DocumentEditorPage extends StatefulWidget {
       ValueKey<String>(
         'document-editor-alignment-$paragraphId-${alignment.name}',
       );
+  static Key addParagraphButtonKey(String sectionId) =>
+      ValueKey<String>('document-editor-add-paragraph-$sectionId');
+  static Key deleteParagraphButtonKey(String paragraphId) =>
+      ValueKey<String>('document-editor-delete-paragraph-$paragraphId');
   static const Key loadingViewKey = Key('document-editor-loading');
   static const Key errorViewKey = Key('document-editor-error');
   static const Key retryButtonKey = Key('document-editor-retry-button');
@@ -61,6 +66,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
   int _loadToken = 0;
   int _saveToken = 0;
   bool _isSaving = false;
+  bool _isStructureDirty = false;
   final Map<String, TextEditingController> _textControllers =
       <String, TextEditingController>{};
   final Map<String, ParagraphAlignment> _alignments =
@@ -106,6 +112,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     _alignments.clear();
     _baselineText.clear();
     _baselineAlignments.clear();
+    _isStructureDirty = false;
   }
 
   void _seedFields(Document document) {
@@ -163,6 +170,9 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     if (document == null || _status != _EditorStatus.ready) {
       return false;
     }
+    if (_isStructureDirty) {
+      return true;
+    }
     for (final entry in _textControllers.entries) {
       if (entry.value.text != _baselineText[entry.key]) {
         return true;
@@ -192,6 +202,62 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     setState(() {
       _alignments[paragraphId] = alignment;
     });
+  }
+
+  void _addParagraph(String sectionId) {
+    final document = _document;
+    if (document == null || _isSaving || _status != _EditorStatus.ready) {
+      return;
+    }
+    final editor = widget.contentEditor ?? DocumentContentEditor();
+    try {
+      final updated = editor.addParagraph(document, sectionId: sectionId);
+      final section = updated.sections.firstWhere(
+        (section) => section.id == sectionId,
+      );
+      final paragraph = section.blocks.last as ParagraphBlock;
+      final controller = TextEditingController();
+      setState(() {
+        _document = updated;
+        _isStructureDirty = true;
+        _textControllers[paragraph.id] = controller;
+        _alignments[paragraph.id] = paragraph.alignment;
+        _baselineText[paragraph.id] = '';
+        _baselineAlignments[paragraph.id] = paragraph.alignment;
+      });
+    } on DocumentException {
+      _showMessage(
+        "Couldn't add a paragraph because the document content is invalid.",
+      );
+    }
+  }
+
+  void _deleteParagraph(String paragraphId) {
+    final document = _document;
+    if (document == null || _isSaving || _status != _EditorStatus.ready) {
+      return;
+    }
+    final editor = widget.contentEditor ?? DocumentContentEditor();
+    try {
+      final updated = editor.removeParagraph(
+        document,
+        paragraphId: paragraphId,
+      );
+      final controller = _textControllers.remove(paragraphId);
+      setState(() {
+        _document = updated;
+        _isStructureDirty = true;
+        _alignments.remove(paragraphId);
+        _baselineText.remove(paragraphId);
+        _baselineAlignments.remove(paragraphId);
+      });
+      controller?.dispose();
+    } on DocumentException {
+      _showMessage(
+        "Couldn't delete the paragraph because the document content is "
+        'invalid.',
+      );
+    }
   }
 
   Future<void> _save() async {
@@ -243,6 +309,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
       _isSaving = false;
       if (saved) {
         _document = updated;
+        _isStructureDirty = false;
         for (final entry in _textControllers.entries) {
           _baselineText[entry.key] = entry.value.text;
         }
@@ -268,18 +335,20 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final document = _document!;
-    final hasParagraphs = document.sections.any(
-      (section) => section.blocks.any((block) => block is ParagraphBlock),
-    );
-    if (!hasParagraphs) {
-      return const _EditorEmptyView();
-    }
     final sections = <DocumentSection>[
       for (final section in document.sections)
         if (section.title != null ||
             section.blocks.any((block) => block is ParagraphBlock))
           section,
     ];
+    if (sections.isEmpty) {
+      final sectionId = document.sections.first.id;
+      return _EditorEmptyView(
+        addButtonKey: DocumentEditorPage.addParagraphButtonKey(sectionId),
+        enabled: !_isSaving,
+        onAddParagraph: () => _addParagraph(sectionId),
+      );
+    }
 
     return SingleChildScrollView(
       key: DocumentEditorPage.contentKey,
@@ -304,7 +373,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
               ),
               const SizedBox(height: NexorSpacing.xs),
               Text(
-                'Edit paragraph text and alignment, then save.',
+                'Add, edit, or remove paragraphs, then save.',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),
@@ -319,6 +388,8 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                   enabled: !_isSaving,
                   onFieldChanged: _onFieldChanged,
                   onAlignmentChanged: _onAlignmentChanged,
+                  onAddParagraph: () => _addParagraph(sections[index].id),
+                  onDeleteParagraph: _deleteParagraph,
                 ),
               ],
             ],
@@ -387,6 +458,8 @@ class _EditorSectionView extends StatelessWidget {
     required this.enabled,
     required this.onFieldChanged,
     required this.onAlignmentChanged,
+    required this.onAddParagraph,
+    required this.onDeleteParagraph,
   });
 
   final DocumentSection section;
@@ -396,6 +469,8 @@ class _EditorSectionView extends StatelessWidget {
   final VoidCallback onFieldChanged;
   final void Function(String paragraphId, ParagraphAlignment alignment)
       onAlignmentChanged;
+  final VoidCallback onAddParagraph;
+  final ValueChanged<String> onDeleteParagraph;
 
   @override
   Widget build(BuildContext context) {
@@ -430,8 +505,19 @@ class _EditorSectionView extends StatelessWidget {
               paragraphs[index].id,
               alignment,
             ),
+            onDelete: () => onDeleteParagraph(paragraphs[index].id),
           ),
         ],
+        if (paragraphs.isNotEmpty) const SizedBox(height: NexorSpacing.md),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            key: DocumentEditorPage.addParagraphButtonKey(section.id),
+            onPressed: enabled ? onAddParagraph : null,
+            icon: const Icon(Icons.add),
+            label: const Text('Add paragraph'),
+          ),
+        ),
       ],
     );
   }
@@ -445,6 +531,7 @@ class _ParagraphEditorField extends StatelessWidget {
     required this.enabled,
     required this.onFieldChanged,
     required this.onAlignmentChanged,
+    required this.onDelete,
   });
 
   final ParagraphBlock paragraph;
@@ -453,6 +540,7 @@ class _ParagraphEditorField extends StatelessWidget {
   final bool enabled;
   final VoidCallback onFieldChanged;
   final ValueChanged<ParagraphAlignment> onAlignmentChanged;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -479,36 +567,48 @@ class _ParagraphEditorField extends StatelessWidget {
             onChanged: (_) => onFieldChanged(),
           ),
         const SizedBox(height: NexorSpacing.sm),
-        Align(
-          alignment: Alignment.centerRight,
-          child: SegmentedButton<ParagraphAlignment>(
-            key: DocumentEditorPage.alignmentSelectorKey(paragraph.id),
-            showSelectedIcon: false,
-            segments: <ButtonSegment<ParagraphAlignment>>[
-              for (final option in ParagraphAlignment.values)
-                ButtonSegment<ParagraphAlignment>(
-                  value: option,
-                  icon: Tooltip(
-                    message: 'Align ${option.name}',
-                    child: Icon(
-                      _alignmentIcon(option),
-                      key: DocumentEditorPage.alignmentOptionKey(
-                        paragraph.id,
-                        option,
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: SegmentedButton<ParagraphAlignment>(
+                  key: DocumentEditorPage.alignmentSelectorKey(paragraph.id),
+                  showSelectedIcon: false,
+                  segments: <ButtonSegment<ParagraphAlignment>>[
+                    for (final option in ParagraphAlignment.values)
+                      ButtonSegment<ParagraphAlignment>(
+                        value: option,
+                        icon: Tooltip(
+                          message: 'Align ${option.name}',
+                          child: Icon(
+                            _alignmentIcon(option),
+                            key: DocumentEditorPage.alignmentOptionKey(
+                              paragraph.id,
+                              option,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
+                  ],
+                  selected: <ParagraphAlignment>{alignment},
+                  onSelectionChanged: enabled
+                      ? (selection) {
+                          if (selection.isNotEmpty) {
+                            onAlignmentChanged(selection.first);
+                          }
+                        }
+                      : null,
                 ),
-            ],
-            selected: <ParagraphAlignment>{alignment},
-            onSelectionChanged: enabled
-                ? (selection) {
-                    if (selection.isNotEmpty) {
-                      onAlignmentChanged(selection.first);
-                    }
-                  }
-                : null,
-          ),
+              ),
+            ),
+            IconButton(
+              key: DocumentEditorPage.deleteParagraphButtonKey(paragraph.id),
+              tooltip: 'Delete paragraph',
+              onPressed: enabled ? onDelete : null,
+              icon: const Icon(Icons.delete_outline),
+            ),
+          ],
         ),
       ],
     );
@@ -594,7 +694,15 @@ class _EditorErrorView extends StatelessWidget {
 }
 
 class _EditorEmptyView extends StatelessWidget {
-  const _EditorEmptyView();
+  const _EditorEmptyView({
+    required this.addButtonKey,
+    required this.enabled,
+    required this.onAddParagraph,
+  });
+
+  final Key addButtonKey;
+  final bool enabled;
+  final VoidCallback onAddParagraph;
 
   @override
   Widget build(BuildContext context) {
@@ -626,12 +734,19 @@ class _EditorEmptyView extends StatelessWidget {
                   ),
                   const SizedBox(height: NexorSpacing.sm),
                   Text(
-                    'This document has no paragraphs yet. Adding paragraphs '
-                    'will be added in a later task.',
+                    'This document has no paragraphs yet. Add a paragraph to '
+                    'start writing.',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),
                     textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: NexorSpacing.xl),
+                  FilledButton.icon(
+                    key: addButtonKey,
+                    onPressed: enabled ? onAddParagraph : null,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Add paragraph'),
                   ),
                 ],
               ),

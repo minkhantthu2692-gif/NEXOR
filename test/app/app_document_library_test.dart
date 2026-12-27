@@ -6,6 +6,9 @@ import 'package:universal_document_studio/app/app.dart';
 import 'package:universal_document_studio/core/storage/storage.dart';
 import 'package:universal_document_studio/core/storage/testing/in_memory_file_store.dart';
 import 'package:universal_document_studio/core/storage/testing/in_memory_key_value_store.dart';
+import 'package:universal_document_studio/core/storage/testing/in_memory_secret_store.dart';
+import 'package:universal_document_studio/features/ai/data/http_ai_provider_gateway.dart';
+import 'package:universal_document_studio/features/ai/data/key_value_ai_configuration_repository.dart';
 import 'package:universal_document_studio/features/documents/data/file_store_document_highlight_repository.dart';
 import 'package:universal_document_studio/features/documents/data/file_store_document_note_repository.dart';
 import 'package:universal_document_studio/features/documents/data/file_store_document_repository.dart';
@@ -77,6 +80,11 @@ Future<void> _pumpApp(
   await tester.pumpWidget(
     NexorApp(
       settingsRepository: KeyValueSettingsRepository(InMemoryKeyValueStore()),
+      aiConfigurationRepository: KeyValueAiConfigurationRepository(
+        InMemoryKeyValueStore(),
+      ),
+      secretStore: InMemorySecretStore(),
+      aiProviderGateway: const HttpAiProviderGateway(),
       documentRepository: documentRepository,
       documentNoteRepository: documentNoteRepository ??
           FileStoreDocumentNoteRepository(InMemoryFileStore()),

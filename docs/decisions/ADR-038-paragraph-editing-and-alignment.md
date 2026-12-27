@@ -1,6 +1,6 @@
 # ADR-038: Minimal paragraph text editor and alignment
 
-- Status: Accepted
+- Status: Accepted (amended by ADR-040: adding and removing paragraphs was later authorized under EDITOR-005)
 - Date: 2026-12-26
 - Related task: EDITOR-001
 

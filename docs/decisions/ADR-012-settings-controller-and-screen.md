@@ -1,8 +1,8 @@
 # ADR-012: Settings controller, runtime wiring, and Material 3 Settings screen
 
-- Status: Accepted
+- Status: Accepted; Dynamic color placeholder superseded by ADR-042
 - Date: 2026-12-24
-- Related task: SETTINGS-002
+- Related task: SETTINGS-002 (dynamic color implemented by THEME-002; ADR-042)
 
 ## Decision
 
@@ -15,7 +15,7 @@
   - loading indicator while initial load is pending;
   - explicit load-error card with typed-error-specific guidance plus Retry and Reset to defaults actions (reset overwrites damaged/newer stored payloads only when the user invokes it);
   - ready view with Appearance (System/Light/Dark `SegmentedButton`) and Feedback & motion switches (Haptic feedback, Animations);
-  - Dynamic color is a disabled, value-false switch marked "Not yet available";
+  - Dynamic color was originally a disabled, value-false switch marked "Not yet available"; THEME-002/ADR-042 now enables it only when an Android 12+ palette source is available and applies the persisted preference at the app root;
   - save failures display an inline error banner and the reverted value.
 - Theme mode is applied globally through `MaterialApp.themeMode`. Haptic and animation preferences are persisted only; they are not yet enforced by platform feedback or animation behavior.
 
@@ -30,4 +30,4 @@ Settings are the first feature that needs runtime state, persistence, and UI. A 
 - Settings load/save errors are visible in the Settings screen; startup does not block the rest of the app while settings are loading or failed, and defaults remain active until a successful load/reset.
 - Reset to defaults after an unsupported future schema overwrites that newer payload only through explicit user action.
 - Existing HomePage contains an indeterminate `LinearProgressIndicator`; widget tests that keep HomePage alive in the `IndexedStack` cannot use `pumpAndSettle` and must use bounded pumps. SETTINGS-002 tests follow that pattern.
-- Applying haptic and animation preferences app-wide, dynamic color support, and platform-runtime verification (APK build/device) remain future work.
+- Applying haptic and animation preferences app-wide remains future work. Dynamic color support is now delivered by ADR-042; platform-runtime verification still depends on an unlocked Android device. The Settings theme selector was also made full-width and viewport-responsive by ADR-042.

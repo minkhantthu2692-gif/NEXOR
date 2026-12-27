@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -6,6 +7,7 @@ import '../../features/documents/application/document_library_controller.dart';
 import '../../features/documents/domain/document_highlight_repository.dart';
 import '../../features/documents/domain/document_note_repository.dart';
 import '../../features/documents/presentation/document_library_page.dart';
+import '../../features/ai/application/ai_configuration_controller.dart';
 import '../../features/documents/presentation/document_viewer_page.dart';
 import '../../features/settings/application/settings_controller.dart';
 import '../../features/settings/presentation/settings_page.dart';
@@ -15,9 +17,11 @@ import 'app_routes.dart';
 
 GoRouter createNexorRouter({
   required SettingsController settingsController,
+  required AiConfigurationController aiConfigurationController,
   required DocumentLibraryController documentLibraryController,
   required DocumentNoteRepository documentNoteRepository,
   required DocumentHighlightRepository documentHighlightRepository,
+  required ValueListenable<bool> dynamicColorAvailable,
   String? initialLocation,
 }) {
   final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
@@ -103,7 +107,16 @@ GoRouter createNexorRouter({
               GoRoute(
                 path: AppRoutes.settings,
                 builder: (context, state) {
-                  return SettingsPage(controller: settingsController);
+                  return ValueListenableBuilder<bool>(
+                    valueListenable: dynamicColorAvailable,
+                    builder: (context, available, _) {
+                      return SettingsPage(
+                        controller: settingsController,
+                        aiController: aiConfigurationController,
+                        dynamicColorAvailable: available,
+                      );
+                    },
+                  );
                 },
               ),
             ],

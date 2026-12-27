@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 
 import 'app/app.dart';
+import 'features/ai/data/http_ai_provider_gateway.dart';
+import 'features/ai/data/key_value_ai_configuration_repository.dart';
 import 'features/documents/data/file_store_document_highlight_repository.dart';
 import 'features/documents/data/file_store_document_note_repository.dart';
 import 'features/documents/data/file_store_document_repository.dart';
 import 'features/settings/data/key_value_settings_repository.dart';
+import 'platform/storage/android_keystore_secret_store.dart';
 import 'platform/storage/file_system_file_store.dart';
 import 'platform/storage/shared_preferences_key_value_store.dart';
+import 'platform/theme/android_dynamic_color_source.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -15,6 +19,11 @@ void main() {
       settingsRepository: KeyValueSettingsRepository(
         SharedPreferencesKeyValueStore(),
       ),
+      aiConfigurationRepository: KeyValueAiConfigurationRepository(
+        SharedPreferencesKeyValueStore(),
+      ),
+      secretStore: AndroidKeystoreSecretStore(),
+      aiProviderGateway: const HttpAiProviderGateway(),
       documentRepository: FileStoreDocumentRepository(
         FileSystemFileStore(),
       ),
@@ -24,6 +33,7 @@ void main() {
       documentHighlightRepository: FileStoreDocumentHighlightRepository(
         FileSystemFileStore(),
       ),
+      dynamicColorSource: AndroidDynamicColorSource(),
     ),
   );
 }

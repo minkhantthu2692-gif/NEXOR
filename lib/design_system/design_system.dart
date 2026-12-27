@@ -1,3 +1,4 @@
+export 'theme/nexor_dynamic_colors.dart';
 export 'theme/nexor_theme.dart';
 export 'theme/nexor_typography.dart';
 export 'tokens/nexor_breakpoints.dart';

@@ -1,8 +1,8 @@
 # ADR-006: Design token and theme strategy
 
-- Status: Accepted
+- Status: Accepted; extended by ADR-042 for optional wallpaper-derived dynamic color schemes
 - Date: 2026-12-24
-- Related task: THEME-001
+- Related task: THEME-001 (dynamic color added by THEME-002; ADR-042)
 
 ## Decision
 
@@ -20,5 +20,5 @@ Centralized tokens keep screens consistent, make light/dark and future dynamic-c
 ## Consequences
 
 - New component themes and tokens belong in `lib/design_system/` and should be added only when authorized by a task.
-- Dynamic wallpaper color, custom fonts, brand iconography, and Expressive-specific component variants remain deferred.
+- Dynamic wallpaper color is now implemented by ADR-042: Android 12+ tonal palettes are mapped to complete Material 3 schemes with the brand seed as fallback and remain opt-in through Settings. Custom fonts, brand iconography, and Expressive-specific component variants remain deferred.
 - Changing the seed color or token scales later is a deliberate design-system change with visual impact across the app.

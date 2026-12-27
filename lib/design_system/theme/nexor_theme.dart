@@ -9,9 +9,23 @@ import 'nexor_typography.dart';
 /// Components must consume [Theme.of] roles and component themes rather than
 /// defining one-off colors, shapes, or text styles.
 abstract final class NexorTheme {
-  static ThemeData light() => _build(NexorColors.lightScheme());
+  static ThemeData light({ColorScheme? colorScheme}) {
+    final scheme = colorScheme ?? NexorColors.lightScheme();
+    assert(
+      scheme.brightness == Brightness.light,
+      'NexorTheme.light requires a light ColorScheme.',
+    );
+    return _build(scheme);
+  }
 
-  static ThemeData dark() => _build(NexorColors.darkScheme());
+  static ThemeData dark({ColorScheme? colorScheme}) {
+    final scheme = colorScheme ?? NexorColors.darkScheme();
+    assert(
+      scheme.brightness == Brightness.dark,
+      'NexorTheme.dark requires a dark ColorScheme.',
+    );
+    return _build(scheme);
+  }
 
   static ThemeData _build(ColorScheme colorScheme) {
     final typography = NexorTypography.material2021(colorScheme);

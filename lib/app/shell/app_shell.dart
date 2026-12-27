@@ -14,6 +14,12 @@ enum AppDestination {
     icon: Icons.home_outlined,
     selectedIcon: Icons.home,
   ),
+  translator(
+    label: 'Translator',
+    title: 'Translator',
+    icon: Icons.translate_outlined,
+    selectedIcon: Icons.translate,
+  ),
   projects(
     label: 'Projects',
     title: 'Projects',

@@ -41,6 +41,8 @@ void main() {
   const customSettings = AppSettings(
     themeMode: AppThemeMode.dark,
     dynamicColorEnabled: true,
+    customColorEnabled: true,
+    customColorPaletteId: 'teal',
     hapticsEnabled: false,
     animationsEnabled: false,
   );
@@ -115,12 +117,53 @@ void main() {
 
       expect(await controller.setThemeMode(AppThemeMode.dark), isTrue);
       expect(await controller.setDynamicColorEnabled(true), isTrue);
+      expect(await controller.setCustomColorEnabled(true), isTrue);
+      expect(await controller.setCustomColorPaletteId('teal'), isTrue);
       expect(await controller.setHapticsEnabled(false), isTrue);
       expect(await controller.setAnimationsEnabled(false), isTrue);
 
       expect(controller.settings, customSettings);
-      expect(repository.saved, hasLength(4));
+      expect(repository.saved, hasLength(6));
       expect(repository.saved.last, customSettings);
+    });
+
+    test('sets and validates the translator input limit', () async {
+      final repository = _FakeSettingsRepository();
+      final controller = SettingsController(repository);
+      await controller.load();
+
+      expect(await controller.setTranslatorInputLimit(2500), isTrue);
+      expect(controller.settings.translatorInputLimit, 2500);
+      expect(repository.saved.single.translatorInputLimit, 2500);
+
+      expect(await controller.setTranslatorInputLimit(99), isFalse);
+      expect(await controller.setTranslatorInputLimit(50001), isFalse);
+      expect(controller.settings.translatorInputLimit, 2500);
+      expect(repository.saved, hasLength(1));
+    });
+
+    test('disabling custom color preserves the selected palette', () async {
+      final repository = _FakeSettingsRepository();
+      final controller = SettingsController(repository);
+      await controller.load();
+
+      expect(await controller.setCustomColorPaletteId('berry'), isTrue);
+      expect(await controller.setCustomColorEnabled(true), isTrue);
+      expect(await controller.setCustomColorEnabled(false), isTrue);
+
+      expect(controller.settings.customColorEnabled, isFalse);
+      expect(controller.settings.customColorPaletteId, 'berry');
+    });
+
+    test('rejects unknown palette IDs without saving', () async {
+      final repository = _FakeSettingsRepository();
+      final controller = SettingsController(repository);
+      await controller.load();
+
+      expect(await controller.setCustomColorPaletteId('unknown'), isFalse);
+
+      expect(controller.settings.customColorPaletteId, 'purple');
+      expect(repository.saved, isEmpty);
     });
 
     test('reverts optimistic changes when saving fails', () async {

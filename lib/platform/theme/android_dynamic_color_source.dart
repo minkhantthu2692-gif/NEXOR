@@ -57,7 +57,12 @@ final class AndroidDynamicColorSource implements DynamicColorSource {
       if (value is! int) {
         throw FormatException('Dynamic color palette "$name" is malformed.');
       }
-      colors.add(value);
+      if (value < -0x80000000 || value > 0xFFFFFFFF) {
+        throw FormatException('Dynamic color palette "$name" is malformed.');
+      }
+      // Android sends ARGB ints as signed 32-bit values over the method
+      // channel, so normalize negative values to unsigned 0xAARRGGBB.
+      colors.add(value & 0xFFFFFFFF);
     }
     return colors;
   }

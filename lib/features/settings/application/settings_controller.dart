@@ -1,3 +1,4 @@
+import '../../../core/theme/color_palettes.dart';
 import '../domain/app_settings.dart';
 import '../domain/settings_exceptions.dart';
 import '../domain/settings_repository.dart';
@@ -94,12 +95,34 @@ final class SettingsController {
     return _save(_settings.copyWith(dynamicColorEnabled: enabled));
   }
 
+  /// Enables or disables Custom color without changing the selected palette.
+  Future<bool> setCustomColorEnabled(bool enabled) {
+    return _save(_settings.copyWith(customColorEnabled: enabled));
+  }
+
+  /// Selects a built-in palette by ID, independent of enabled state.
+  Future<bool> setCustomColorPaletteId(String paletteId) {
+    if (!ColorPalettes.isKnown(paletteId)) {
+      return Future<bool>.value(false);
+    }
+    return _save(_settings.copyWith(customColorPaletteId: paletteId));
+  }
+
   Future<bool> setHapticsEnabled(bool enabled) {
     return _save(_settings.copyWith(hapticsEnabled: enabled));
   }
 
   Future<bool> setAnimationsEnabled(bool enabled) {
     return _save(_settings.copyWith(animationsEnabled: enabled));
+  }
+
+  /// Sets the maximum characters sent in one translation request.
+  Future<bool> setTranslatorInputLimit(int limit) {
+    if (limit < AppSettings.minTranslatorInputLimit ||
+        limit > AppSettings.maxTranslatorInputLimit) {
+      return Future<bool>.value(false);
+    }
+    return _save(_settings.copyWith(translatorInputLimit: limit));
   }
 
   /// Saves [AppSettings.defaults] and returns to the ready state.

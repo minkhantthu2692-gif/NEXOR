@@ -9,6 +9,8 @@ import 'package:universal_document_studio/features/documents/data/file_store_doc
 import 'package:universal_document_studio/features/documents/data/file_store_document_note_repository.dart';
 import 'package:universal_document_studio/features/documents/data/file_store_document_repository.dart';
 import 'package:universal_document_studio/features/settings/data/key_value_settings_repository.dart';
+import 'package:universal_document_studio/features/translator/data/key_value_custom_translation_prompt_repository.dart';
+import 'package:universal_document_studio/features/translator/data/key_value_translation_history_repository.dart';
 
 void main() {
   testWidgets('app starts on the document library home', (tester) async {
@@ -30,6 +32,13 @@ void main() {
         ),
         documentHighlightRepository: FileStoreDocumentHighlightRepository(
           InMemoryFileStore(),
+        ),
+        translationHistoryRepository: KeyValueTranslationHistoryRepository(
+          InMemoryKeyValueStore(),
+        ),
+        customTranslationPromptRepository:
+            KeyValueCustomTranslationPromptRepository(
+          InMemoryKeyValueStore(),
         ),
       ),
     );

@@ -2,4 +2,8 @@
 
 None in progress. No task is authorized.
 
-`AI-002` (presentation-only Material 3/Expressive polish of the AI Configuration Settings section; 460 tests passing locally; no ADR/new dependencies) implementation, tests, docs, state, and handoff are complete locally, but the changes are uncommitted and unpushed — no commit/push authorization was given for this task. The earlier `AI-001` (optional BYOK AI configuration, Android Keystore secret storage, dynamic model discovery, global default, optional per-task overrides; ADR-041) and `EDITOR-005` (add/remove paragraphs in the document editor; ADR-040) are also complete locally and uncommitted/unpushed. Previously, `DOCUMENT-024` (free text-selection highlights in the viewer; ADR-039) was completed, committed as `d24f368`, and pushed to `origin/main` with explicit user authorization (state/handoff follow-up `8a6003f` pushed). Earlier: `EDITOR-001` (ADR-038) committed as `aa4867f`; `DOCUMENT-023` (ADR-037) as `5c5acd6`; `DOCUMENT-022` (ADR-036) as `a287fcc`. Await explicit user authorization before committing/pushing `EDITOR-005`, `AI-001`, or `AI-002`, or starting any next task.
+`TRANSLATOR-001` (Translator feature per PRODUCT_REQUIREMENTS, BYOK engine, ADR-044, 524 tests passing locally) implementation, tests, docs, state, and handoff are complete locally, but the changes are uncommitted and unpushed — no commit/push authorization was given.
+
+`THEME-003` (built-in Custom Color Palette System UI and visibility behavior; ADR-043; 493-test base) is also complete locally but uncommitted and unpushed from before `TRANSLATOR-001`.
+
+A pre-existing uncommitted signed-ARGB normalization change in `lib/platform/theme/android_dynamic_color_source.dart` and its test remains untouched. Await explicit user authorization before committing/pushing or starting any next task.

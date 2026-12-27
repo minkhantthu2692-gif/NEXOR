@@ -12,6 +12,8 @@ import 'package:universal_document_studio/features/documents/data/file_store_doc
 import 'package:universal_document_studio/features/documents/data/file_store_document_note_repository.dart';
 import 'package:universal_document_studio/features/documents/data/file_store_document_repository.dart';
 import 'package:universal_document_studio/features/settings/data/key_value_settings_repository.dart';
+import 'package:universal_document_studio/features/translator/data/key_value_custom_translation_prompt_repository.dart';
+import 'package:universal_document_studio/features/translator/data/key_value_translation_history_repository.dart';
 
 void main() {
   Future<void> pumpShell(WidgetTester tester) async {
@@ -33,6 +35,13 @@ void main() {
         ),
         documentHighlightRepository: FileStoreDocumentHighlightRepository(
           InMemoryFileStore(),
+        ),
+        translationHistoryRepository: KeyValueTranslationHistoryRepository(
+          InMemoryKeyValueStore(),
+        ),
+        customTranslationPromptRepository:
+            KeyValueCustomTranslationPromptRepository(
+          InMemoryKeyValueStore(),
         ),
       ),
     );
@@ -91,6 +100,17 @@ void main() {
       find.textContaining('Document and QR scanning will be added'),
       findsOneWidget,
     );
+
+    await tester.tap(find.text('Translator'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      AppDestination.translator.index,
+    );
+    expect(find.text('Text to translate'), findsOneWidget);
+    expect(find.byTooltip('Refresh documents'), findsNothing);
 
     await tester.tap(find.text('Settings'));
     await tester.pump();

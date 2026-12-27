@@ -111,6 +111,24 @@ final class AiConfigurationController {
     return _configuration.effectiveModelFor(task);
   }
 
+  /// Returns the first usable API key secret for [providerId], or `null`.
+  ///
+  /// This is intended only for provider-backed feature execution (for example
+  /// translation). Callers must not log, display, or persist the returned
+  /// value. Secret values are read only from the platform [SecretStore].
+  Future<String?> readProviderApiKey(String providerId) async {
+    if (_isDisposed) {
+      return null;
+    }
+    for (final key in _configuration.keysForProvider(providerId)) {
+      final secret = await _secretStore.read(apiKeySecretKey(key.id));
+      if (secret != null && secret.trim().isNotEmpty) {
+        return secret;
+      }
+    }
+    return null;
+  }
+
   void addListener(AiConfigurationListener listener) {
     if (_isDisposed) {
       return;

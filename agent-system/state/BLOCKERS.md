@@ -1,18 +1,12 @@
 ## Open blockers
 
-- No Android device/emulator is attached (`adb devices -l` was empty). On-device viewer rendering and touch behavior of notes, the notes overview, highlight toggle, match-highlight action, range styling, the DOCUMENT-024 text-selection toolbar, and EDITOR-005 add/delete/save and keyboard behavior were not executed. For AI-001, Android Keystore AES-GCM encryption/decryption through `SecureStorageBridge`, method-channel behavior, and real Settings UI interaction were not executed on-device. For AI-002, on-device visual layout, touch, keyboard, accessibility, and light/dark theme behavior of the polished AI settings section were not executed; coverage is widget tests including a 390×900 dark-theme render test.
-- Live provider model discovery was exercised only through unit tests with an injected fake HTTP transport; real Gemini/OpenRouter/Groq/OpenAI-compatible calls require user-supplied API keys and network access and were not executed. No API keys or secrets were used in tests.
-- Remote CI run status for commits through `8a6003f` has not been verified in this environment. GitHub metadata requests were blocked by connection resets; only local git state and `git ls-remote` were available.
+- No Android device visual/touch validation was performed for `TRANSLATOR-001` (Translator destination, language/prompt bottom sheets, keyboard/input limit, accessibility, Copy/Retry actions) or `THEME-003` (Custom color switch, palette reveal/collapse, palette rows, selection highlight, theme application). Coverage is unit/widget tests only.
+- No live provider network request was run for the Translator BYOK engine; Gemini/OpenRouter/Groq/OpenAI-compatible request URLs/bodies and response/error mapping are validated with injected fake transport only. Real provider behavior, model availability, and translation quality/rate limits are unverified on-device.
+- A pre-existing uncommitted change in `lib/platform/theme/android_dynamic_color_source.dart` and `test/platform/theme/android_dynamic_color_source_test.dart` normalizes signed 32-bit Android ARGB values; it was present before `THEME-003`/`TRANSLATOR-001` and is not part of either authorized scope. It passes tests and is left intact.
 
 ## Deferred / not authorized
 
-- User authorization is required before committing, pushing, or proceeding to any new task.
-- `EDITOR-005` implementation, tests, ADR-040, docs, state, and handoff are complete locally but uncommitted and unpushed; committing/pushing requires fresh explicit authorization.
-- `AI-001` implementation, tests, ADR-041, docs, state, and handoff are complete locally but uncommitted and unpushed; committing/pushing requires fresh explicit authorization.
-- `AI-002` presentation-only AI settings UI polish, tests, docs, state, and handoff are complete locally but uncommitted and unpushed; committing/pushing requires fresh explicit authorization.
-- No on-device validation of editor save/load, alignment rendering, paragraph text editing, paragraph add/delete, or free text-selection gestures was performed (no emulator attached).
-- AI request execution (assistant, translator, AI-assisted editing, image generation), sending document content to providers, local AI engines, model parameter/usage history, and backup/restore of keys remain unimplemented and unauthorized.
-- Selecting across multiple paragraphs or blocks and adding custom selection handles/menu actions remain unimplemented and unauthorized.
-- Deleting a paragraph does not garbage-collect separately stored notes or highlights keyed to its ID; cleanup is deferred and unauthorized.
-- Splitting, merging, or reordering paragraphs and adding/removing sections or pages remain unimplemented and unauthorized.
-- `removeProvider`/`removeKey` delete secrets before saving updated non-secret config; if config save fails after deletion, a secret can be removed without the metadata update. `addKey` rolls back new secrets on config save failure. `resetToDefaults` similarly deletes secrets before saving the empty config; transactional rollback for deletions/reset is deferred and unauthorized.
+- User authorization is required before committing, pushing, or proceeding to any new task. Both `THEME-003` and `TRANSLATOR-001` are complete locally but uncommitted and unpushed.
+- Translator follow-ups remain unimplemented: local/on-device engines, translating document content from the viewer or automatic document translation, streaming/cancel, history search/clear/delete/export, separate detected-language display, encrypted history, and assistant/editing AI execution.
+- Translation history (`app.translator.history`) and custom prompts (`app.translator.prompts`) are unencrypted app-private JSON and may be included in Android auto-backup.
+- Prior deferred items remain: AI assistant execution, import/export UI, database adapter, SAF import/export, backup/restore, background tasks, full rich-text editor features, and transactional rollback for AI secret deletion paths.

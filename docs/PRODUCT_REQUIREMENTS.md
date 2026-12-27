@@ -30,6 +30,8 @@ PDF, DOCX, PPTX, TXT, HTML, Markdown, and common image formats. Support is capab
 - Enforce the limit before sending a request.
 - Explain that language coverage and quality depend on the selected engine/provider.
 
+Implementation status: TRANSLATOR-001 (ADR-044) implements these requirements as an optional BYOK provider-backed translator (Gemini `generateContent` and OpenAI-style chat completions using the configured `translator`/global model and `SecretStore` keys), with local-only translation history and custom-prompt storage and a translator input limit in Settings (default 6,000 characters, bounds 100–50000). Local/on-device translation engines, automatic document translation, streaming/cancel, and history management/search remain future work.
+
 ## AI assistant requirements
 
 - Optional BYOK providers: Gemini, OpenRouter, Groq, and configurable OpenAI-compatible endpoints.
@@ -47,7 +49,7 @@ Show actionable summaries, recent projects/documents, quick actions, storage usa
 
 ## Settings
 
-Theme mode, dynamic wallpaper color where supported, complete Material tonal-role custom palettes, font family/scale, haptics, animation/transition preferences, system bar appearance within Android limitations, app icon options where supported, cache controls, storage locations/SAF permissions, backup/restore, browser preference, OCR language packs, and AI provider/key/model configuration.
+Theme mode, dynamic wallpaper color where supported, complete Material tonal-role custom palettes (20 built-in seed-color palettes implemented by THEME-003), font family/scale, haptics, animation/transition preferences, system bar appearance within Android limitations, app icon options where supported, cache controls, storage locations/SAF permissions, backup/restore, browser preference, OCR language packs, and AI provider/key/model configuration.
 
 ## Background work
 

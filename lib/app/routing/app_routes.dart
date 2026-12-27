@@ -1,5 +1,6 @@
 abstract final class AppRoutes {
   static const String home = '/home';
+  static const String translator = '/translator';
   static const String projects = '/projects';
   static const String scanner = '/scanner';
   static const String settings = '/settings';
@@ -26,6 +27,7 @@ abstract final class AppRoutes {
         return _documentTarget(path);
       }
       if (host == 'home' ||
+          host == 'translator' ||
           host == 'projects' ||
           host == 'scanner' ||
           host == 'settings') {
@@ -53,7 +55,8 @@ abstract final class AppRoutes {
         normalized == '$home/documents') {
       return home;
     }
-    if (normalized == projects ||
+    if (normalized == translator ||
+        normalized == projects ||
         normalized == scanner ||
         normalized == settings) {
       return normalized;

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../../core/storage/key_value_store.dart';
+import '../../../core/theme/color_palettes.dart';
 import '../domain/app_settings.dart';
 import '../domain/settings_exceptions.dart';
 import '../domain/settings_repository.dart';
@@ -49,8 +50,11 @@ final class KeyValueSettingsRepository implements SettingsRepository {
         AppThemeMode.dark => 'dark',
       },
       'dynamicColorEnabled': settings.dynamicColorEnabled,
+      'customColorEnabled': settings.customColorEnabled,
+      'customColorPaletteId': settings.customColorPaletteId,
       'hapticsEnabled': settings.hapticsEnabled,
       'animationsEnabled': settings.animationsEnabled,
+      'translatorInputLimit': settings.translatorInputLimit,
     });
   }
 
@@ -87,6 +91,15 @@ final class KeyValueSettingsRepository implements SettingsRepository {
         'dynamicColorEnabled',
         defaults.dynamicColorEnabled,
       ),
+      customColorEnabled: _decodeBool(
+        parsed,
+        'customColorEnabled',
+        defaults.customColorEnabled,
+      ),
+      customColorPaletteId: _decodePaletteId(
+        parsed,
+        defaults.customColorPaletteId,
+      ),
       hapticsEnabled: _decodeBool(
         parsed,
         'hapticsEnabled',
@@ -97,7 +110,32 @@ final class KeyValueSettingsRepository implements SettingsRepository {
         'animationsEnabled',
         defaults.animationsEnabled,
       ),
+      translatorInputLimit: _decodeTranslatorInputLimit(
+        parsed,
+        defaults.translatorInputLimit,
+      ),
     );
+  }
+
+  int _decodeTranslatorInputLimit(
+    Map<String, Object?> payload,
+    int fallback,
+  ) {
+    const key = 'translatorInputLimit';
+    if (!payload.containsKey(key)) {
+      return fallback;
+    }
+    final value = payload[key];
+    if (value is! int ||
+        value < AppSettings.minTranslatorInputLimit ||
+        value > AppSettings.maxTranslatorInputLimit) {
+      throw const InvalidSettingsException(
+        'translatorInputLimit must be an integer between '
+        '${AppSettings.minTranslatorInputLimit} and '
+        '${AppSettings.maxTranslatorInputLimit}',
+      );
+    }
+    return value;
   }
 
   AppThemeMode _decodeThemeMode(
@@ -130,5 +168,22 @@ final class KeyValueSettingsRepository implements SettingsRepository {
       return value;
     }
     throw InvalidSettingsException('$key must be a boolean');
+  }
+
+  String _decodePaletteId(
+    Map<String, Object?> payload,
+    String fallback,
+  ) {
+    const key = 'customColorPaletteId';
+    if (!payload.containsKey(key)) {
+      return fallback;
+    }
+    final value = payload[key];
+    if (value is! String || !ColorPalettes.isKnown(value)) {
+      throw const InvalidSettingsException(
+        'customColorPaletteId has an unknown palette',
+      );
+    }
+    return value;
   }
 }

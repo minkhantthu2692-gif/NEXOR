@@ -11,6 +11,8 @@ import '../../features/ai/application/ai_configuration_controller.dart';
 import '../../features/documents/presentation/document_viewer_page.dart';
 import '../../features/settings/application/settings_controller.dart';
 import '../../features/settings/presentation/settings_page.dart';
+import '../../features/translator/application/translator_controller.dart';
+import '../../features/translator/presentation/translator_page.dart';
 import '../shell/app_shell.dart';
 import '../shell/placeholder_page.dart';
 import 'app_routes.dart';
@@ -19,6 +21,7 @@ GoRouter createNexorRouter({
   required SettingsController settingsController,
   required AiConfigurationController aiConfigurationController,
   required DocumentLibraryController documentLibraryController,
+  required TranslatorController translatorController,
   required DocumentNoteRepository documentNoteRepository,
   required DocumentHighlightRepository documentHighlightRepository,
   required ValueListenable<bool> dynamicColorAvailable,
@@ -70,6 +73,21 @@ GoRouter createNexorRouter({
                     },
                   ),
                 ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.translator,
+                builder: (context, state) {
+                  return TranslatorPage(
+                    controller: translatorController,
+                    aiController: aiConfigurationController,
+                    settingsController: settingsController,
+                    onOpenSettings: () => context.go(AppRoutes.settings),
+                  );
+                },
               ),
             ],
           ),

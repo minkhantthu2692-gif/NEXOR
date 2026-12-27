@@ -7,6 +7,8 @@ import 'features/documents/data/file_store_document_highlight_repository.dart';
 import 'features/documents/data/file_store_document_note_repository.dart';
 import 'features/documents/data/file_store_document_repository.dart';
 import 'features/settings/data/key_value_settings_repository.dart';
+import 'features/translator/data/key_value_custom_translation_prompt_repository.dart';
+import 'features/translator/data/key_value_translation_history_repository.dart';
 import 'platform/storage/android_keystore_secret_store.dart';
 import 'platform/storage/file_system_file_store.dart';
 import 'platform/storage/shared_preferences_key_value_store.dart';
@@ -32,6 +34,13 @@ void main() {
       ),
       documentHighlightRepository: FileStoreDocumentHighlightRepository(
         FileSystemFileStore(),
+      ),
+      translationHistoryRepository: KeyValueTranslationHistoryRepository(
+        SharedPreferencesKeyValueStore(),
+      ),
+      customTranslationPromptRepository:
+          KeyValueCustomTranslationPromptRepository(
+        SharedPreferencesKeyValueStore(),
       ),
       dynamicColorSource: AndroidDynamicColorSource(),
     ),

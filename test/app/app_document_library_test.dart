@@ -25,6 +25,8 @@ import 'package:universal_document_studio/features/documents/presentation/docume
 import 'package:universal_document_studio/features/documents/presentation/new_document_dialog.dart';
 import 'package:universal_document_studio/features/documents/presentation/rename_document_dialog.dart';
 import 'package:universal_document_studio/features/settings/data/key_value_settings_repository.dart';
+import 'package:universal_document_studio/features/translator/data/key_value_custom_translation_prompt_repository.dart';
+import 'package:universal_document_studio/features/translator/data/key_value_translation_history_repository.dart';
 
 final _createdAt = DateTime.utc(2026, 12, 24, 10, 30);
 final _importedAt = DateTime.utc(2026, 12, 24, 10, 29, 30);
@@ -90,6 +92,13 @@ Future<void> _pumpApp(
           FileStoreDocumentNoteRepository(InMemoryFileStore()),
       documentHighlightRepository: FileStoreDocumentHighlightRepository(
         InMemoryFileStore(),
+      ),
+      translationHistoryRepository: KeyValueTranslationHistoryRepository(
+        InMemoryKeyValueStore(),
+      ),
+      customTranslationPromptRepository:
+          KeyValueCustomTranslationPromptRepository(
+        InMemoryKeyValueStore(),
       ),
     ),
   );

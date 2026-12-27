@@ -21,6 +21,8 @@ import 'package:universal_document_studio/features/documents/domain/text_run.dar
 import 'package:universal_document_studio/features/documents/presentation/document_library_page.dart';
 import 'package:universal_document_studio/features/documents/presentation/document_viewer_page.dart';
 import 'package:universal_document_studio/features/settings/data/key_value_settings_repository.dart';
+import 'package:universal_document_studio/features/translator/data/key_value_custom_translation_prompt_repository.dart';
+import 'package:universal_document_studio/features/translator/data/key_value_translation_history_repository.dart';
 
 final _createdAt = DateTime.utc(2026, 12, 25, 9);
 final _updatedAt = DateTime.utc(2026, 12, 25, 10);
@@ -78,6 +80,13 @@ Future<void> _pumpApp(
       documentHighlightRepository: FileStoreDocumentHighlightRepository(
         InMemoryFileStore(),
       ),
+      translationHistoryRepository: KeyValueTranslationHistoryRepository(
+        InMemoryKeyValueStore(),
+      ),
+      customTranslationPromptRepository:
+          KeyValueCustomTranslationPromptRepository(
+        InMemoryKeyValueStore(),
+      ),
       initialLocation: initialLocation,
     ),
   );
@@ -124,6 +133,14 @@ void main() {
       expect(
         AppRoutes.normalize(Uri.parse('nexor://home')),
         AppRoutes.home,
+      );
+      expect(
+        AppRoutes.normalize(Uri.parse('nexor://translator')),
+        AppRoutes.translator,
+      );
+      expect(
+        AppRoutes.normalize(Uri.parse('/translator')),
+        isNull,
       );
       expect(
         AppRoutes.normalize(Uri.parse('nexor://projects')),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/storage/secret_store.dart';
+import '../core/theme/color_palettes.dart';
 import '../core/theme/dynamic_color.dart';
 import '../design_system/design_system.dart';
 import '../features/ai/application/ai_configuration_controller.dart';
@@ -16,6 +17,11 @@ import '../features/documents/domain/document_repository.dart';
 import '../features/settings/application/settings_controller.dart';
 import '../features/settings/domain/app_settings.dart';
 import '../features/settings/domain/settings_repository.dart';
+import '../features/translator/application/translator_controller.dart';
+import '../features/translator/data/byok_translation_engine.dart';
+import '../features/translator/domain/custom_translation_prompt_repository.dart';
+import '../features/translator/domain/translation_engine.dart';
+import '../features/translator/domain/translation_history_repository.dart';
 import 'routing/app_router.dart';
 
 class NexorApp extends StatefulWidget {
@@ -28,6 +34,9 @@ class NexorApp extends StatefulWidget {
     required this.documentRepository,
     required this.documentNoteRepository,
     required this.documentHighlightRepository,
+    required this.translationHistoryRepository,
+    required this.customTranslationPromptRepository,
+    this.translationEngine,
     this.dynamicColorSource = const UnsupportedDynamicColorSource(),
     this.initialLocation,
   });
@@ -39,6 +48,12 @@ class NexorApp extends StatefulWidget {
   final DocumentRepository documentRepository;
   final DocumentNoteRepository documentNoteRepository;
   final DocumentHighlightRepository documentHighlightRepository;
+  final TranslationHistoryRepository translationHistoryRepository;
+  final CustomTranslationPromptRepository customTranslationPromptRepository;
+
+  /// Optional override for the translation engine; when omitted the app uses
+  /// the configured BYOK provider/model through [ByokTranslationEngine].
+  final TranslationEngine? translationEngine;
   final DynamicColorSource dynamicColorSource;
   final String? initialLocation;
 
@@ -50,6 +65,7 @@ class _NexorAppState extends State<NexorApp> with WidgetsBindingObserver {
   late final SettingsController _settingsController;
   late final AiConfigurationController _aiConfigurationController;
   late final DocumentLibraryController _documentLibraryController;
+  late final TranslatorController _translatorController;
   late final GoRouter _router;
   final ValueNotifier<bool> _dynamicColorAvailable = ValueNotifier<bool>(
     false,
@@ -71,10 +87,21 @@ class _NexorAppState extends State<NexorApp> with WidgetsBindingObserver {
     _documentLibraryController = DocumentLibraryController(
       widget.documentRepository,
     );
+    _translatorController = TranslatorController(
+      historyRepository: widget.translationHistoryRepository,
+      promptRepository: widget.customTranslationPromptRepository,
+      engine: widget.translationEngine ??
+          ByokTranslationEngine(
+            aiConfigurationController: _aiConfigurationController,
+          ),
+      inputLimitProvider: () =>
+          _settingsController.settings.translatorInputLimit,
+    );
     _router = createNexorRouter(
       settingsController: _settingsController,
       aiConfigurationController: _aiConfigurationController,
       documentLibraryController: _documentLibraryController,
+      translatorController: _translatorController,
       documentNoteRepository: widget.documentNoteRepository,
       documentHighlightRepository: widget.documentHighlightRepository,
       dynamicColorAvailable: _dynamicColorAvailable,
@@ -83,6 +110,7 @@ class _NexorAppState extends State<NexorApp> with WidgetsBindingObserver {
     unawaited(_settingsController.load());
     unawaited(_aiConfigurationController.load());
     unawaited(_documentLibraryController.load());
+    unawaited(_translatorController.load());
     unawaited(_refreshDynamicColors());
   }
 
@@ -131,6 +159,7 @@ class _NexorAppState extends State<NexorApp> with WidgetsBindingObserver {
       ..dispose();
     _aiConfigurationController.dispose();
     _documentLibraryController.dispose();
+    _translatorController.dispose();
     super.dispose();
   }
 
@@ -146,17 +175,26 @@ class _NexorAppState extends State<NexorApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final settings = _settingsController.settings;
     final palettes = settings.dynamicColorEnabled ? _dynamicPalettes : null;
+    final customPalette = settings.customColorEnabled
+        ? ColorPalettes.byId(settings.customColorPaletteId)
+        : null;
+    final ColorScheme? lightScheme;
+    final ColorScheme? darkScheme;
+    if (palettes != null) {
+      lightScheme = NexorDynamicColors.light(palettes);
+      darkScheme = NexorDynamicColors.dark(palettes);
+    } else if (customPalette != null) {
+      lightScheme = NexorCustomColors.light(customPalette);
+      darkScheme = NexorCustomColors.dark(customPalette);
+    } else {
+      lightScheme = null;
+      darkScheme = null;
+    }
     return MaterialApp.router(
       title: 'NEXOR',
       debugShowCheckedModeBanner: false,
-      theme: NexorTheme.light(
-        colorScheme:
-            palettes == null ? null : NexorDynamicColors.light(palettes),
-      ),
-      darkTheme: NexorTheme.dark(
-        colorScheme:
-            palettes == null ? null : NexorDynamicColors.dark(palettes),
-      ),
+      theme: NexorTheme.light(colorScheme: lightScheme),
+      darkTheme: NexorTheme.dark(colorScheme: darkScheme),
       themeMode: _themeModeFor(settings.themeMode),
       routerConfig: _router,
     );

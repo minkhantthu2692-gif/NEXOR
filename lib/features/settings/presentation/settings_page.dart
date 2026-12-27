@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../../../core/theme/color_palettes.dart';
 import '../../../design_system/design_system.dart';
 import '../../ai/application/ai_configuration_controller.dart';
 import '../../ai/presentation/ai_settings_section.dart';
@@ -24,10 +26,25 @@ class SettingsPage extends StatefulWidget {
 
   static const Key themeModeSelectorKey = Key('settings-theme-mode-selector');
   static const Key dynamicColorSwitchKey = Key('settings-dynamic-color-switch');
+  static const Key customColorSwitchKey = Key('settings-custom-color-switch');
+  static const Key customColorPreviewKey = Key('settings-custom-color-preview');
+  static const Key paletteSectionKey = Key('settings-palette-section');
+  static const Key paletteListKey = Key('settings-palette-list');
   static const Key hapticsSwitchKey = Key('settings-haptics-switch');
   static const Key animationsSwitchKey = Key('settings-animations-switch');
+  static const Key translatorLimitTileKey =
+      Key('settings-translator-limit-tile');
+  static const Key translatorLimitFieldKey =
+      Key('settings-translator-limit-field');
+  static const Key translatorLimitSaveKey =
+      Key('settings-translator-limit-save');
+  static const Key translatorLimitCancelKey =
+      Key('settings-translator-limit-cancel');
   static const Key retryButtonKey = Key('settings-retry-button');
   static const Key resetButtonKey = Key('settings-reset-button');
+
+  static Key paletteRowKey(String paletteId) =>
+      Key('settings-palette-row-$paletteId');
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -203,6 +220,18 @@ class _SettingsContent extends StatelessWidget {
   final AiConfigurationController aiController;
   final bool dynamicColorAvailable;
 
+  Future<void> _editTranslatorLimit(BuildContext context) async {
+    final value = await showDialog<int>(
+      context: context,
+      builder: (context) => _TranslatorLimitDialog(
+        initialValue: controller.settings.translatorInputLimit,
+      ),
+    );
+    if (value != null) {
+      await controller.setTranslatorInputLimit(value);
+    }
+  }
+
   double _themeSelectorHeight(BuildContext context, TextStyle? labelStyle) {
     final size = MediaQuery.sizeOf(context);
     final shortestSide = math.min(size.width, size.height);
@@ -220,6 +249,7 @@ class _SettingsContent extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final settings = controller.settings;
     final isBusy = controller.isSaving;
+    final selectedPalette = ColorPalettes.byId(settings.customColorPaletteId);
     final sectionStyle = theme.textTheme.titleSmall?.copyWith(
       color: colorScheme.primary,
       fontWeight: FontWeight.w600,
@@ -334,6 +364,38 @@ class _SettingsContent extends StatelessWidget {
                   horizontal: NexorSpacing.lg,
                 ),
               ),
+              const Divider(height: 1),
+              _CustomColorSwitchTile(
+                palette: selectedPalette,
+                enabled: settings.customColorEnabled,
+                dynamicColorActive:
+                    dynamicColorAvailable && settings.dynamicColorEnabled,
+                isBusy: isBusy,
+                onChanged: (value) => unawaited(
+                  controller.setCustomColorEnabled(value),
+                ),
+              ),
+              AnimatedSize(
+                key: SettingsPage.paletteSectionKey,
+                duration: NexorMotion.slow,
+                curve: NexorMotion.standard,
+                alignment: Alignment.topCenter,
+                child: settings.customColorEnabled
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Divider(height: 1),
+                          _PaletteSelector(
+                            selectedPaletteId: settings.customColorPaletteId,
+                            enabled: !isBusy,
+                            onSelected: (palette) => unawaited(
+                              controller.setCustomColorPaletteId(palette.id),
+                            ),
+                          ),
+                        ],
+                      )
+                    : const SizedBox.shrink(),
+              ),
             ],
           ),
         ),
@@ -382,6 +444,25 @@ class _SettingsContent extends StatelessWidget {
           ),
         ),
         const SizedBox(height: NexorSpacing.xxl),
+        Text('Translator', style: sectionStyle),
+        const SizedBox(height: NexorSpacing.sm),
+        Card(
+          margin: EdgeInsets.zero,
+          child: ListTile(
+            key: SettingsPage.translatorLimitTileKey,
+            leading: const Icon(Icons.translate),
+            title: const Text('Translation input limit'),
+            subtitle: const Text(
+              'Maximum characters sent in one translation. Default is 6,000.',
+            ),
+            trailing: Text(
+              _formatCharacterLimit(settings.translatorInputLimit),
+              style: theme.textTheme.labelLarge,
+            ),
+            onTap: isBusy ? null : () => _editTranslatorLimit(context),
+          ),
+        ),
+        const SizedBox(height: NexorSpacing.xxl),
         AiSettingsSection(controller: aiController),
         const SizedBox(height: NexorSpacing.xxl),
         Text(
@@ -392,6 +473,242 @@ class _SettingsContent extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+class _CustomColorSwitchTile extends StatelessWidget {
+  const _CustomColorSwitchTile({
+    required this.palette,
+    required this.enabled,
+    required this.dynamicColorActive,
+    required this.isBusy,
+    required this.onChanged,
+  });
+
+  final ColorPalette palette;
+  final bool enabled;
+  final bool dynamicColorActive;
+  final bool isBusy;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final subtitle = dynamicColorActive
+        ? 'Dynamic color is active. ${palette.name} applies when it is off.'
+        : enabled
+            ? 'Using the ${palette.name} palette.'
+            : 'Selected: ${palette.name}. Turn on to choose a palette.';
+    return SwitchListTile(
+      key: SettingsPage.customColorSwitchKey,
+      secondary: _PaletteSplitCircle(
+        key: SettingsPage.customColorPreviewKey,
+        palette: palette,
+        size: 32,
+      ),
+      title: const Text('Custom color'),
+      subtitle: Text(subtitle),
+      value: enabled,
+      onChanged: isBusy ? null : onChanged,
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: NexorSpacing.lg,
+      ),
+    );
+  }
+}
+
+class _PaletteSelector extends StatelessWidget {
+  const _PaletteSelector({
+    required this.selectedPaletteId,
+    required this.enabled,
+    required this.onSelected,
+  });
+
+  final String selectedPaletteId;
+  final bool enabled;
+  final ValueChanged<ColorPalette> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        NexorSpacing.lg,
+        NexorSpacing.md,
+        NexorSpacing.lg,
+        NexorSpacing.md,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Built-in palettes',
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: NexorSpacing.sm),
+          ListView.separated(
+            key: SettingsPage.paletteListKey,
+            shrinkWrap: true,
+            primary: false,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: EdgeInsets.zero,
+            itemCount: ColorPalettes.builtIn.length,
+            separatorBuilder: (context, index) =>
+                const SizedBox(height: NexorSpacing.xxs),
+            itemBuilder: (context, index) {
+              final palette = ColorPalettes.builtIn[index];
+              return _PaletteRow(
+                palette: palette,
+                selected: palette.id == selectedPaletteId,
+                enabled: enabled,
+                onTap: () => onSelected(palette),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PaletteRow extends StatelessWidget {
+  const _PaletteRow({
+    required this.palette,
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final ColorPalette palette;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    return ListTile(
+      key: SettingsPage.paletteRowKey(palette.id),
+      selected: selected,
+      selectedTileColor: colorScheme.primaryContainer,
+      tileColor: colorScheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(NexorRadii.large),
+      ),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: NexorSpacing.md,
+      ),
+      horizontalTitleGap: NexorSpacing.md,
+      leading: _PaletteSplitCircle(palette: palette, size: 32),
+      title: Text(
+        palette.name,
+        style: theme.textTheme.bodyLarge?.copyWith(
+          color:
+              selected ? colorScheme.onPrimaryContainer : colorScheme.onSurface,
+          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+        ),
+      ),
+      trailing: _PaletteTonalSwatches(palette: palette),
+      onTap: enabled ? onTap : null,
+    );
+  }
+}
+
+class _PaletteSplitCircle extends StatelessWidget {
+  const _PaletteSplitCircle({
+    super.key,
+    required this.palette,
+    required this.size,
+  });
+
+  final ColorPalette palette;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = NexorCustomColors.light(palette);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: ClipOval(
+        child: CustomPaint(
+          painter: _SplitCirclePainter(
+            topLeft: scheme.primary,
+            bottomRight: scheme.primaryContainer,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PaletteTonalSwatches extends StatelessWidget {
+  const _PaletteTonalSwatches({required this.palette});
+
+  final ColorPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = NexorCustomColors.light(palette);
+    final colors = <Color>[
+      scheme.primary,
+      scheme.primaryContainer,
+      scheme.secondaryContainer,
+      scheme.tertiaryContainer,
+      scheme.surfaceContainerHighest,
+    ];
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var index = 0; index < colors.length; index++)
+          Padding(
+            padding: EdgeInsets.only(left: index == 0 ? 0 : NexorSpacing.xxs),
+            child: Container(
+              width: 12,
+              height: 12,
+              decoration: BoxDecoration(
+                color: colors[index],
+                shape: BoxShape.circle,
+                border: Border.all(color: scheme.outlineVariant, width: 0.5),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+final class _SplitCirclePainter extends CustomPainter {
+  const _SplitCirclePainter({
+    required this.topLeft,
+    required this.bottomRight,
+  });
+
+  final Color topLeft;
+  final Color bottomRight;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.save();
+    canvas.clipPath(Path()..addOval(rect));
+    canvas.drawRect(rect, Paint()..color = bottomRight);
+    final upperLeft = Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width, 0)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(upperLeft, Paint()..color = topLeft);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _SplitCirclePainter oldDelegate) {
+    return oldDelegate.topLeft != topLeft ||
+        oldDelegate.bottomRight != bottomRight;
   }
 }
 
@@ -424,6 +741,112 @@ class _SaveErrorBanner extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+String _formatCharacterLimit(int value) {
+  final digits = value.toString();
+  final buffer = StringBuffer();
+  for (var index = 0; index < digits.length; index++) {
+    if (index > 0 && (digits.length - index) % 3 == 0) {
+      buffer.write(',');
+    }
+    buffer.write(digits[index]);
+  }
+  return buffer.toString();
+}
+
+class _TranslatorLimitDialog extends StatefulWidget {
+  const _TranslatorLimitDialog({required this.initialValue});
+
+  final int initialValue;
+
+  @override
+  State<_TranslatorLimitDialog> createState() => _TranslatorLimitDialogState();
+}
+
+class _TranslatorLimitDialogState extends State<_TranslatorLimitDialog> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialValue.toString());
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+    Navigator.of(context).pop(int.parse(_controller.text.trim()));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: const Text('Translation input limit'),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Maximum characters sent in one translation request.',
+              style: theme.textTheme.bodyMedium,
+            ),
+            const SizedBox(height: NexorSpacing.md),
+            TextFormField(
+              key: SettingsPage.translatorLimitFieldKey,
+              controller: _controller,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              inputFormatters: <TextInputFormatter>[
+                FilteringTextInputFormatter.digitsOnly,
+              ],
+              decoration: const InputDecoration(
+                labelText: 'Characters',
+                helperText: 'Between '
+                    '${AppSettings.minTranslatorInputLimit} and '
+                    '${AppSettings.maxTranslatorInputLimit}.',
+              ),
+              validator: (value) {
+                final parsed = int.tryParse((value ?? '').trim());
+                if (parsed == null ||
+                    parsed < AppSettings.minTranslatorInputLimit ||
+                    parsed > AppSettings.maxTranslatorInputLimit) {
+                  return 'Enter a number between '
+                      '${AppSettings.minTranslatorInputLimit} and '
+                      '${AppSettings.maxTranslatorInputLimit}.';
+                }
+                return null;
+              },
+              onFieldSubmitted: (_) => _save(),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: SettingsPage.translatorLimitCancelKey,
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: SettingsPage.translatorLimitSaveKey,
+          onPressed: _save,
+          child: const Text('Save'),
+        ),
+      ],
     );
   }
 }

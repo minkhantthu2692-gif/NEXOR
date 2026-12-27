@@ -6,6 +6,7 @@ import 'package:universal_document_studio/app/app.dart';
 import 'package:universal_document_studio/core/storage/testing/in_memory_file_store.dart';
 import 'package:universal_document_studio/core/storage/testing/in_memory_key_value_store.dart';
 import 'package:universal_document_studio/core/storage/testing/in_memory_secret_store.dart';
+import 'package:universal_document_studio/core/theme/color_palettes.dart';
 import 'package:universal_document_studio/core/theme/dynamic_color.dart';
 import 'package:universal_document_studio/design_system/design_system.dart';
 import 'package:universal_document_studio/features/ai/data/http_ai_provider_gateway.dart';
@@ -18,6 +19,8 @@ import 'package:universal_document_studio/features/settings/domain/app_settings.
 import 'package:universal_document_studio/features/settings/domain/settings_exceptions.dart';
 import 'package:universal_document_studio/features/settings/domain/settings_repository.dart';
 import 'package:universal_document_studio/features/settings/presentation/settings_page.dart';
+import 'package:universal_document_studio/features/translator/data/key_value_custom_translation_prompt_repository.dart';
+import 'package:universal_document_studio/features/translator/data/key_value_translation_history_repository.dart';
 
 import '../../../support/dynamic_color_fixtures.dart';
 
@@ -58,6 +61,8 @@ void main() {
   const customSettings = AppSettings(
     themeMode: AppThemeMode.dark,
     dynamicColorEnabled: false,
+    customColorEnabled: false,
+    customColorPaletteId: ColorPalettes.defaultPaletteId,
     hapticsEnabled: false,
     animationsEnabled: false,
   );
@@ -102,6 +107,13 @@ void main() {
         documentHighlightRepository: FileStoreDocumentHighlightRepository(
           InMemoryFileStore(),
         ),
+        translationHistoryRepository: KeyValueTranslationHistoryRepository(
+          InMemoryKeyValueStore(),
+        ),
+        customTranslationPromptRepository:
+            KeyValueCustomTranslationPromptRepository(
+          InMemoryKeyValueStore(),
+        ),
         dynamicColorSource: dynamicColorSource,
       ),
     );
@@ -141,6 +153,8 @@ void main() {
       const AppSettings(
         themeMode: AppThemeMode.light,
         dynamicColorEnabled: true,
+        customColorEnabled: false,
+        customColorPaletteId: ColorPalettes.defaultPaletteId,
         hapticsEnabled: false,
         animationsEnabled: true,
       ),
@@ -237,6 +251,8 @@ void main() {
       const AppSettings(
         themeMode: AppThemeMode.dark,
         dynamicColorEnabled: true,
+        customColorEnabled: false,
+        customColorPaletteId: ColorPalettes.defaultPaletteId,
         hapticsEnabled: true,
         animationsEnabled: true,
       ),
@@ -258,6 +274,267 @@ void main() {
       switchTile(tester, SettingsPage.dynamicColorSwitchKey).value,
       isTrue,
     );
+  });
+
+  testWidgets('custom color list is hidden by default and reveals on enable',
+      (tester) async {
+    final repository = KeyValueSettingsRepository(InMemoryKeyValueStore());
+    await pumpApp(tester, repository);
+    await openSettings(tester);
+
+    expect(
+      switchTile(tester, SettingsPage.customColorSwitchKey).value,
+      isFalse,
+    );
+    expect(find.byKey(SettingsPage.customColorPreviewKey), findsOneWidget);
+    expect(find.textContaining('Selected: Purple'), findsOneWidget);
+    expect(find.byKey(SettingsPage.paletteListKey), findsNothing);
+    expect(find.byKey(SettingsPage.paletteRowKey('purple')), findsNothing);
+
+    await tester.tap(find.byKey(SettingsPage.customColorSwitchKey));
+    await settleUi(tester);
+
+    expect(
+      switchTile(tester, SettingsPage.customColorSwitchKey).value,
+      isTrue,
+    );
+    expect(find.byKey(SettingsPage.paletteListKey), findsOneWidget);
+    for (final palette in ColorPalettes.builtIn) {
+      expect(
+        find.byKey(SettingsPage.paletteRowKey(palette.id)),
+        findsOneWidget,
+      );
+    }
+    expect(
+      tester
+          .widget<ListTile>(find.byKey(SettingsPage.paletteRowKey('purple')))
+          .selected,
+      isTrue,
+    );
+    expect((await repository.load()).customColorEnabled, isTrue);
+  });
+
+  testWidgets('selecting a palette applies seed schemes and persists', (
+    tester,
+  ) async {
+    final repository = KeyValueSettingsRepository(InMemoryKeyValueStore());
+    await pumpApp(tester, repository);
+    await openSettings(tester);
+
+    await tester.tap(find.byKey(SettingsPage.customColorSwitchKey));
+    await settleUi(tester);
+    await tester.tap(find.byKey(SettingsPage.paletteRowKey('blue')));
+    await settleUi(tester);
+
+    final palette = ColorPalettes.byId('blue');
+    final expectedLight = ColorScheme.fromSeed(
+      seedColor: Color(palette.seedColor),
+      brightness: Brightness.light,
+    );
+    final expectedDark = ColorScheme.fromSeed(
+      seedColor: Color(palette.seedColor),
+      brightness: Brightness.dark,
+    );
+    final loaded = await repository.load();
+    expect(loaded.customColorEnabled, isTrue);
+    expect(loaded.customColorPaletteId, 'blue');
+
+    final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(app.theme?.colorScheme.primary, expectedLight.primary);
+    expect(app.darkTheme?.colorScheme.primary, expectedDark.primary);
+    expect(
+      tester
+          .widget<ListTile>(find.byKey(SettingsPage.paletteRowKey('blue')))
+          .selected,
+      isTrue,
+    );
+    expect(
+      tester
+          .widget<ListTile>(find.byKey(SettingsPage.paletteRowKey('purple')))
+          .selected,
+      isFalse,
+    );
+  });
+
+  testWidgets('disabling custom color hides the list and keeps the palette',
+      (tester) async {
+    final store = InMemoryKeyValueStore();
+    final repository = KeyValueSettingsRepository(store);
+    await repository.save(
+      const AppSettings(
+        themeMode: AppThemeMode.system,
+        dynamicColorEnabled: false,
+        customColorEnabled: true,
+        customColorPaletteId: 'green',
+        hapticsEnabled: true,
+        animationsEnabled: true,
+      ),
+    );
+    await pumpApp(tester, repository);
+    await openSettings(tester);
+
+    expect(find.byKey(SettingsPage.paletteListKey), findsOneWidget);
+    expect(
+      tester
+          .widget<ListTile>(find.byKey(SettingsPage.paletteRowKey('green')))
+          .selected,
+      isTrue,
+    );
+    final green = ColorPalettes.byId('green');
+    expect(
+      tester
+          .widget<MaterialApp>(find.byType(MaterialApp))
+          .theme
+          ?.colorScheme
+          .primary,
+      ColorScheme.fromSeed(
+        seedColor: Color(green.seedColor),
+        brightness: Brightness.light,
+      ).primary,
+    );
+
+    await tester.tap(find.byKey(SettingsPage.customColorSwitchKey));
+    await settleUi(tester);
+
+    expect(find.byKey(SettingsPage.paletteListKey), findsNothing);
+    expect(find.byKey(SettingsPage.paletteRowKey('green')), findsNothing);
+    expect(find.byKey(SettingsPage.customColorPreviewKey), findsOneWidget);
+    expect(find.textContaining('Selected: Green'), findsOneWidget);
+    final disabled = await repository.load();
+    expect(disabled.customColorEnabled, isFalse);
+    expect(disabled.customColorPaletteId, 'green');
+    expect(
+      tester
+          .widget<MaterialApp>(find.byType(MaterialApp))
+          .theme
+          ?.colorScheme
+          .primary,
+      NexorColors.lightScheme().primary,
+    );
+
+    await tester.tap(find.byKey(SettingsPage.customColorSwitchKey));
+    await settleUi(tester);
+
+    expect(find.byKey(SettingsPage.paletteListKey), findsOneWidget);
+    expect(
+      tester
+          .widget<ListTile>(find.byKey(SettingsPage.paletteRowKey('green')))
+          .selected,
+      isTrue,
+    );
+    expect((await repository.load()).customColorPaletteId, 'green');
+  });
+
+  testWidgets('dynamic color and custom color preserve each other state', (
+    tester,
+  ) async {
+    final store = InMemoryKeyValueStore();
+    final repository = KeyValueSettingsRepository(store);
+    final palettes = testDynamicColorPalettes();
+    await repository.save(
+      const AppSettings(
+        themeMode: AppThemeMode.system,
+        dynamicColorEnabled: false,
+        customColorEnabled: true,
+        customColorPaletteId: 'coral',
+        hapticsEnabled: true,
+        animationsEnabled: true,
+      ),
+    );
+    await pumpApp(
+      tester,
+      repository,
+      dynamicColorSource: _FakeDynamicColorSource(palettes),
+    );
+    final coral = ColorPalettes.byId('coral');
+    final coralPrimary = ColorScheme.fromSeed(
+      seedColor: Color(coral.seedColor),
+      brightness: Brightness.light,
+    ).primary;
+    expect(
+      tester
+          .widget<MaterialApp>(find.byType(MaterialApp))
+          .theme
+          ?.colorScheme
+          .primary,
+      coralPrimary,
+    );
+
+    await openSettings(tester);
+    await tester.tap(find.byKey(SettingsPage.dynamicColorSwitchKey));
+    await settleUi(tester);
+
+    expect(find.textContaining('Dynamic color is active'), findsOneWidget);
+    expect(find.textContaining('Coral'), findsWidgets);
+    expect(
+      tester
+          .widget<MaterialApp>(find.byType(MaterialApp))
+          .theme
+          ?.colorScheme
+          .primary,
+      Color(palettes.primary[4]),
+    );
+    final withDynamic = await repository.load();
+    expect(withDynamic.dynamicColorEnabled, isTrue);
+    expect(withDynamic.customColorEnabled, isTrue);
+    expect(withDynamic.customColorPaletteId, 'coral');
+
+    await tester.tap(find.byKey(SettingsPage.dynamicColorSwitchKey));
+    await settleUi(tester);
+
+    expect(
+      tester
+          .widget<MaterialApp>(find.byType(MaterialApp))
+          .theme
+          ?.colorScheme
+          .primary,
+      coralPrimary,
+    );
+    final withoutDynamic = await repository.load();
+    expect(withoutDynamic.dynamicColorEnabled, isFalse);
+    expect(withoutDynamic.customColorEnabled, isTrue);
+    expect(withoutDynamic.customColorPaletteId, 'coral');
+  });
+
+  testWidgets('custom color applies when dynamic color is unavailable', (
+    tester,
+  ) async {
+    final store = InMemoryKeyValueStore();
+    final repository = KeyValueSettingsRepository(store);
+    await repository.save(
+      const AppSettings(
+        themeMode: AppThemeMode.system,
+        dynamicColorEnabled: true,
+        customColorEnabled: true,
+        customColorPaletteId: 'teal',
+        hapticsEnabled: true,
+        animationsEnabled: true,
+      ),
+    );
+    await pumpApp(tester, repository);
+
+    final teal = ColorPalettes.byId('teal');
+    expect(
+      tester
+          .widget<MaterialApp>(find.byType(MaterialApp))
+          .theme
+          ?.colorScheme
+          .primary,
+      ColorScheme.fromSeed(
+        seedColor: Color(teal.seedColor),
+        brightness: Brightness.light,
+      ).primary,
+    );
+    await openSettings(tester);
+    expect(
+      switchTile(tester, SettingsPage.dynamicColorSwitchKey).onChanged,
+      isNull,
+    );
+    expect(
+      switchTile(tester, SettingsPage.customColorSwitchKey).value,
+      isTrue,
+    );
+    expect(find.byKey(SettingsPage.paletteListKey), findsOneWidget);
   });
 
   testWidgets('theme selector fills available width and scales height', (
@@ -479,6 +756,13 @@ void main() {
         documentHighlightRepository: FileStoreDocumentHighlightRepository(
           InMemoryFileStore(),
         ),
+        translationHistoryRepository: KeyValueTranslationHistoryRepository(
+          InMemoryKeyValueStore(),
+        ),
+        customTranslationPromptRepository:
+            KeyValueCustomTranslationPromptRepository(
+          InMemoryKeyValueStore(),
+        ),
       ),
     );
     await tester.pump();
@@ -495,6 +779,38 @@ void main() {
 
     expect(find.text('Loading settings…'), findsNothing);
     expect(find.text('Appearance'), findsOneWidget);
+  });
+
+  testWidgets('edits the translator input limit and persists it',
+      (tester) async {
+    final store = InMemoryKeyValueStore();
+    final repository = KeyValueSettingsRepository(store);
+    await pumpApp(tester, repository);
+    await openSettings(tester);
+
+    final tile = find.byKey(SettingsPage.translatorLimitTileKey);
+    await tester.scrollUntilVisible(
+      tile,
+      300,
+      scrollable: find.descendant(
+        of: find.byType(SettingsPage),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await settleUi(tester);
+    expect(find.text('6,000'), findsOneWidget);
+
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(SettingsPage.translatorLimitFieldKey),
+      '2500',
+    );
+    await tester.tap(find.byKey(SettingsPage.translatorLimitSaveKey));
+    await tester.pumpAndSettle();
+
+    expect((await repository.load()).translatorInputLimit, 2500);
+    expect(find.text('2,500'), findsOneWidget);
   });
 
   testWidgets('settings screen includes the AI configuration section', (

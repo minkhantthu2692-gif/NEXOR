@@ -89,6 +89,8 @@ void main() {
       const settings = AppSettings(
         themeMode: AppThemeMode.dark,
         dynamicColorEnabled: true,
+        customColorEnabled: true,
+        customColorPaletteId: 'teal',
         hapticsEnabled: false,
         animationsEnabled: false,
       );

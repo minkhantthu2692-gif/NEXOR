@@ -14,6 +14,8 @@ void main() {
     const customSettings = AppSettings(
       themeMode: AppThemeMode.dark,
       dynamicColorEnabled: true,
+      customColorEnabled: true,
+      customColorPaletteId: 'teal',
       hapticsEnabled: false,
       animationsEnabled: false,
     );
@@ -40,8 +42,11 @@ void main() {
           'schemaVersion': 1,
           'themeMode': 'dark',
           'dynamicColorEnabled': true,
+          'customColorEnabled': true,
+          'customColorPaletteId': 'teal',
           'hapticsEnabled': false,
           'animationsEnabled': false,
+          'translatorInputLimit': 6000,
         }),
       );
     });
@@ -182,6 +187,55 @@ void main() {
           jsonEncode(<String, Object?>{
             'schemaVersion': 1,
             key: 'yes',
+          }),
+        );
+
+        await expectLater(
+          repository.load(),
+          throwsA(isA<InvalidSettingsException>()),
+        );
+      }
+    });
+
+    test('rejects unknown or non-string custom palette values', () async {
+      for (final value in <Object?>[42, '', 'not-a-palette']) {
+        await store.write(
+          KeyValueSettingsRepository.defaultStorageKey,
+          jsonEncode(<String, Object?>{
+            'schemaVersion': 1,
+            'customColorPaletteId': value,
+          }),
+        );
+
+        await expectLater(
+          repository.load(),
+          throwsA(isA<InvalidSettingsException>()),
+        );
+      }
+    });
+
+    test('keeps the selected palette while custom color is disabled', () async {
+      const settings = AppSettings(
+        themeMode: AppThemeMode.system,
+        dynamicColorEnabled: false,
+        customColorEnabled: false,
+        customColorPaletteId: 'berry',
+        hapticsEnabled: true,
+        animationsEnabled: true,
+      );
+
+      await repository.save(settings);
+
+      expect(await repository.load(), settings);
+    });
+
+    test('rejects invalid translator input limit values', () async {
+      for (final value in <Object?>[42, 50001, '6000', null]) {
+        await store.write(
+          KeyValueSettingsRepository.defaultStorageKey,
+          jsonEncode(<String, Object?>{
+            'schemaVersion': 1,
+            'translatorInputLimit': value,
           }),
         );
 

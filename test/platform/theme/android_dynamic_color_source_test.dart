@@ -50,6 +50,27 @@ void main() {
     expect(palettes.neutralVariant, payload['neutralVariant']);
   });
 
+  test('normalizes signed 32-bit Android ARGB palette values', () async {
+    int signed(int color) => color >= 0x80000000 ? color - 0x100000000 : color;
+    final payload = testDynamicColorPayload().map(
+      (key, value) => MapEntry(
+        key,
+        (value! as List<int>).map(signed).toList(),
+      ),
+    );
+    mockChannel((call) async => payload);
+
+    final palettes = await source.readPalettes();
+    final expected = testDynamicColorPalettes();
+
+    expect(palettes, isNotNull);
+    expect(palettes!.primary, expected.primary);
+    expect(palettes.secondary, expected.secondary);
+    expect(palettes.tertiary, expected.tertiary);
+    expect(palettes.neutral, expected.neutral);
+    expect(palettes.neutralVariant, expected.neutralVariant);
+  });
+
   test('returns null when the platform reports dynamic color unavailable',
       () async {
     mockChannel((call) async => null);

@@ -6,7 +6,7 @@
 
 ## Deferred / not authorized
 
-- User authorization is required before committing/pushing SCANNER-001 or starting any new task.
+- User authorization is required before starting any new task.
 - Scanner features remain unimplemented: camera capture, camera permission, document page capture, QR decoding and result display, OCR/text extraction, saving scanned documents into the library, and multi-page scanning. Adding a camera or scanner package requires dependency and permission approval first.
 - Translator follow-ups remain unimplemented: local/on-device engines, translating document content from the viewer or automatic document translation, streaming/cancel, history search/clear/delete/export, separate detected-language display, encrypted history, and assistant/editing AI execution.
 - Translation history (`app.translator.history`) and custom prompts (`app.translator.prompts`) are unencrypted app-private JSON and may be included in Android auto-backup.

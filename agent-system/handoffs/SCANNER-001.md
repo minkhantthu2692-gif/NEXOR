@@ -1,6 +1,6 @@
 # Handoff — SCANNER-001
 
-- Status: completed locally, validated, and documented; **not committed or pushed** (no commit/push authorization for this task).
+- Status: completed, validated, documented, committed, and pushed in `31f85b1` (after explicit commit/push authorization).
 - Agent/tool: Buffy (Freebuff)
 - Date: 2026-12-28
 
@@ -71,10 +71,10 @@ Not changed: `lib/main.dart` (default gateway needs no wiring), Android manifest
 
 ## Remaining work within this task
 
-- Commit/push and on-device review require explicit user instruction.
+- None. On-device review and APK rebuild/install require explicit user instruction.
 
 ## Suggested next task (not authorized)
 
-- Commit and push SCANNER-001, then validate the Scanner page on an Android device; or, for scanner follow-up, a camera-backed `ScannerGateway` with camera permission (requires dependency and permission approval first).
+- Validate the Scanner page on an Android device; or, for scanner follow-up, a camera-backed `ScannerGateway` with camera permission (requires dependency and permission approval first).
 
 **Required final state: STOPPED — waiting for user instruction.**

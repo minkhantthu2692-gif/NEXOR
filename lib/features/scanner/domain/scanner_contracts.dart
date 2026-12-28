@@ -41,10 +41,10 @@ final class ScannerAccess {
 
 /// Platform boundary for camera access in the Scanner feature.
 ///
-/// No camera plugin, camera permission, or capture implementation is admitted
-/// yet, so the runtime app uses [UnavailableScannerGateway]. A later authorized
-/// task can add a platform-backed implementation without changing the
-/// [ScannerController] or the page.
+/// The runtime app uses a permission-backed gateway. [UnavailableScannerGateway]
+/// remains the honest default when no platform permission source is supplied.
+/// Gateway implementations report access only; they do not capture images or
+/// read QR codes.
 abstract interface class ScannerGateway {
   /// Checks camera availability and permission without prompting the user.
   Future<ScannerAccess> checkAccess();
@@ -53,7 +53,7 @@ abstract interface class ScannerGateway {
   Future<ScannerAccess> requestAccess();
 }
 
-/// Honest default gateway used until a camera implementation exists.
+/// Honest default gateway used when no platform permission source is supplied.
 final class UnavailableScannerGateway implements ScannerGateway {
   const UnavailableScannerGateway();
 

@@ -63,10 +63,10 @@ Suggested next tasks (not authorized): commit/push SCANNER-001; on-device valida
 ```powershell
 git clone https://github.com/minkhantthu2692-gif/NEXOR.git
 cd NEXOR
-git checkout main          # remote main has 24cde08; SCANNER-001 is not pushed yet
+git checkout main          # remote main has f88f420 (SCANNER-001 pushed); SCANNER-002 is local and not pushed yet
 ```
 
-If continuing in the existing local workspace instead, keep the uncommitted SCANNER-001 changes and review `git status` first.
+If continuing in the existing local workspace instead, keep the uncommitted SCANNER-002 changes and review `git status` first.
 
 ## 2️⃣ Install deps & run quality gates
 
@@ -74,7 +74,7 @@ If continuing in the existing local workspace instead, keep the uncommitted SCAN
 flutter pub get
 dart format --output=none --set-exit-if-changed .
 flutter analyze               # → "No issues found!"
-flutter test -r compact       # → 546 tests pass locally with SCANNER-001 (526 at pushed 24cde08)
+flutter test -r compact       # → 552 tests pass locally with SCANNER-002 (546 at pushed f88f420)
 ```
 
 ## 3️⃣ Verify the task state
@@ -92,22 +92,22 @@ cat agent-system\state\NEXT_ACTIONS.md
 
 You should see:
 
-- PROJECT_STATE.md – latest pushed commit `24cde08`; SCANNER-001 scanner page foundation (ADR-045) complete locally and uncommitted; 546 tests.
-- CURRENT_TASK.md – no task in progress; SCANNER-001 complete locally but uncommitted.
-- CURRENT_PHASE.md – Phase 10 scanner page foundation complete via SCANNER-001; camera capture, permissions, QR decoding, OCR, TTS, and browser integration remain.
-- NEXT_ACTIONS.md – suggestions only: commit/push SCANNER-001, on-device validation, scanner follow-ups, translator follow-ups, AI assistant execution, `STORAGE-004`, or content-editor follow-ups.
-- `agent-system/handoffs/SCANNER-001.md` + `docs/decisions/ADR-045-scanner-page-foundation-and-camera-access-contract.md` – latest local change; `agent-system/handoffs/TRANSLATOR-001.md` + `docs/decisions/ADR-044-translator-feature-and-byok-translation-engine.md` – previous task.
+- PROJECT_STATE.md – latest pushed commit `f88f420`; SCANNER-002 camera permission gateway (ADR-046) complete locally and uncommitted; 552 tests.
+- CURRENT_TASK.md – no task in progress; SCANNER-002 complete locally but uncommitted.
+- CURRENT_PHASE.md – Phase 10 scanner page foundation (`SCANNER-001`) and real camera permission states (`SCANNER-002`) complete; camera preview, capture, QR decoding, OCR, TTS, and browser integration remain.
+- NEXT_ACTIONS.md – suggestions only: commit/push SCANNER-002, on-device validation, scanner follow-ups (camera preview/capture, QR decoding), translator follow-ups, AI assistant execution, `STORAGE-004`, or content-editor follow-ups.
+- `agent-system/handoffs/SCANNER-002.md` + `docs/decisions/ADR-046-camera-permission-gateway-and-permission-handler-admission.md` – latest local change; `agent-system/handoffs/SCANNER-001.md` + `docs/decisions/ADR-045-scanner-page-foundation-and-camera-access-contract.md` – previous task.
 
 ## 4️⃣ (Optional) Start a new explicit task
 
 The user must authorize ONE task (ID + short description), for example:
 
 ```text
-Task ID: SCANNER-002
-Description: Add camera-backed document page capture behind ScannerGateway.
+Task ID: SCANNER-003
+Description: Add camera preview and single-page document capture behind ScannerGateway.
 ```
 
-Or explicitly authorize committing/pushing SCANNER-001 before starting anything else.
+Or explicitly authorize committing/pushing SCANNER-002 before starting anything else.
 
 ## 5️⃣ Handy one-liners
 

@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.nexor.universal_document_studio"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

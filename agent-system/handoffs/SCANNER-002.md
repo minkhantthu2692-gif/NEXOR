@@ -1,6 +1,6 @@
 # Handoff — SCANNER-002
 
-- Status: completed locally, validated, and documented; **not committed or pushed** (no commit/push authorization for this task).
+- Status: completed, validated, documented, and pushed in `0b9c38a`.
 - Agent/tool: Buffy (Freebuff)
 - Date: 2026-12-28
 

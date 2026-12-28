@@ -14,6 +14,8 @@ import '../features/documents/application/document_library_controller.dart';
 import '../features/documents/domain/document_highlight_repository.dart';
 import '../features/documents/domain/document_note_repository.dart';
 import '../features/documents/domain/document_repository.dart';
+import '../features/scanner/application/scanner_controller.dart';
+import '../features/scanner/domain/scanner_contracts.dart';
 import '../features/settings/application/settings_controller.dart';
 import '../features/settings/domain/app_settings.dart';
 import '../features/settings/domain/settings_repository.dart';
@@ -37,6 +39,7 @@ class NexorApp extends StatefulWidget {
     required this.translationHistoryRepository,
     required this.customTranslationPromptRepository,
     this.translationEngine,
+    this.scannerGateway = const UnavailableScannerGateway(),
     this.dynamicColorSource = const UnsupportedDynamicColorSource(),
     this.initialLocation,
   });
@@ -54,6 +57,10 @@ class NexorApp extends StatefulWidget {
   /// Optional override for the translation engine; when omitted the app uses
   /// the configured BYOK provider/model through [ByokTranslationEngine].
   final TranslationEngine? translationEngine;
+
+  /// Optional override for the camera access boundary of the Scanner feature;
+  /// when omitted the app uses [UnavailableScannerGateway].
+  final ScannerGateway scannerGateway;
   final DynamicColorSource dynamicColorSource;
   final String? initialLocation;
 
@@ -66,6 +73,7 @@ class _NexorAppState extends State<NexorApp> with WidgetsBindingObserver {
   late final AiConfigurationController _aiConfigurationController;
   late final DocumentLibraryController _documentLibraryController;
   late final TranslatorController _translatorController;
+  late final ScannerController _scannerController;
   late final GoRouter _router;
   final ValueNotifier<bool> _dynamicColorAvailable = ValueNotifier<bool>(
     false,
@@ -97,11 +105,13 @@ class _NexorAppState extends State<NexorApp> with WidgetsBindingObserver {
       inputLimitProvider: () =>
           _settingsController.settings.translatorInputLimit,
     );
+    _scannerController = ScannerController(gateway: widget.scannerGateway);
     _router = createNexorRouter(
       settingsController: _settingsController,
       aiConfigurationController: _aiConfigurationController,
       documentLibraryController: _documentLibraryController,
       translatorController: _translatorController,
+      scannerController: _scannerController,
       documentNoteRepository: widget.documentNoteRepository,
       documentHighlightRepository: widget.documentHighlightRepository,
       dynamicColorAvailable: _dynamicColorAvailable,
@@ -111,6 +121,7 @@ class _NexorAppState extends State<NexorApp> with WidgetsBindingObserver {
     unawaited(_aiConfigurationController.load());
     unawaited(_documentLibraryController.load());
     unawaited(_translatorController.load());
+    unawaited(_scannerController.checkAccess());
     unawaited(_refreshDynamicColors());
   }
 
@@ -160,6 +171,7 @@ class _NexorAppState extends State<NexorApp> with WidgetsBindingObserver {
     _aiConfigurationController.dispose();
     _documentLibraryController.dispose();
     _translatorController.dispose();
+    _scannerController.dispose();
     super.dispose();
   }
 

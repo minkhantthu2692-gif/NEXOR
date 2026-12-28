@@ -9,6 +9,8 @@ import '../../features/documents/domain/document_note_repository.dart';
 import '../../features/documents/presentation/document_library_page.dart';
 import '../../features/ai/application/ai_configuration_controller.dart';
 import '../../features/documents/presentation/document_viewer_page.dart';
+import '../../features/scanner/application/scanner_controller.dart';
+import '../../features/scanner/presentation/scanner_page.dart';
 import '../../features/settings/application/settings_controller.dart';
 import '../../features/settings/presentation/settings_page.dart';
 import '../../features/translator/application/translator_controller.dart';
@@ -22,6 +24,7 @@ GoRouter createNexorRouter({
   required AiConfigurationController aiConfigurationController,
   required DocumentLibraryController documentLibraryController,
   required TranslatorController translatorController,
+  required ScannerController scannerController,
   required DocumentNoteRepository documentNoteRepository,
   required DocumentHighlightRepository documentHighlightRepository,
   required ValueListenable<bool> dynamicColorAvailable,
@@ -98,12 +101,7 @@ GoRouter createNexorRouter({
               GoRoute(
                 path: AppRoutes.scanner,
                 builder: (context, state) {
-                  return const PlaceholderPage(
-                    icon: Icons.document_scanner_outlined,
-                    message:
-                        'Document and QR scanning will be added in a later '
-                        'authorized task.',
-                  );
+                  return ScannerPage(controller: scannerController);
                 },
               ),
             ],

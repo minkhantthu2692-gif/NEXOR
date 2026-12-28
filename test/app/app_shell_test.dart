@@ -12,6 +12,7 @@ import 'package:universal_document_studio/features/documents/data/file_store_doc
 import 'package:universal_document_studio/features/documents/data/file_store_document_note_repository.dart';
 import 'package:universal_document_studio/features/documents/data/file_store_document_repository.dart';
 import 'package:universal_document_studio/features/documents/presentation/document_library_page.dart';
+import 'package:universal_document_studio/features/scanner/presentation/scanner_page.dart';
 import 'package:universal_document_studio/features/settings/data/key_value_settings_repository.dart';
 import 'package:universal_document_studio/features/translator/presentation/translator_page.dart';
 import 'package:universal_document_studio/features/translator/data/key_value_custom_translation_prompt_repository.dart';
@@ -106,10 +107,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    expect(
-      find.textContaining('Document and QR scanning will be added'),
-      findsOneWidget,
-    );
+    expect(find.byType(ScannerPage), findsOneWidget);
+    expect(find.text('Document scan'), findsOneWidget);
+    expect(find.text('QR code scan'), findsOneWidget);
+    expect(find.byKey(ScannerPage.unavailableKey), findsOneWidget);
 
     await tester.tap(find.text('Settings'));
     await tester.pump();
@@ -205,10 +206,10 @@ void main() {
       tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex,
       AppDestination.scanner.index,
     );
-    expect(
-      find.textContaining('Document and QR scanning will be added'),
-      findsOneWidget,
-    );
+    expect(find.byType(ScannerPage), findsOneWidget);
+    expect(find.text('Document scan'), findsOneWidget);
+    expect(find.text('QR code scan'), findsOneWidget);
+    expect(find.byKey(ScannerPage.unavailableKey), findsOneWidget);
     expect(find.byTooltip('Refresh documents'), findsNothing);
 
     await tester.tap(

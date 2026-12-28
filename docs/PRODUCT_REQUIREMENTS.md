@@ -17,6 +17,13 @@
 
 PDF, DOCX, PPTX, TXT, HTML, Markdown, and common image formats. Support is capability-based: each format/operation must have a declared support level and tests. Do not claim full fidelity until validated.
 
+## Scanner requirements
+
+- Document and QR scanner as a primary module.
+- Honest camera and permission states.
+
+Implementation status: SCANNER-001 (ADR-045) implements the Scanner page foundation only: Document scan and QR code scan entries on `/scanner` with honest checking, unavailable, denied, permanently denied, granted, and error camera-access states, behind a pure-Dart `ScannerGateway` contract and the default `UnavailableScannerGateway`. Camera capture, camera permission, QR decoding, OCR, and saving scanned documents are not implemented yet.
+
 ## Translator requirements
 
 - Source language: Auto Detect and manual selection.

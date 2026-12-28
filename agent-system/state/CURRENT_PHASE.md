@@ -7,5 +7,6 @@ Phase 3 — Canonical document model and import/export contracts: in progress (`
 Phase 4 — Reader and document navigation: complete through `DOCUMENT-024`, `EDITOR-001`, `EDITOR-005`.
 Phase 8 — BYOK provider infrastructure and model discovery: initial scope complete via `AI-001` with presentation polish via `AI-002`; translator-scoped request execution added by `TRANSLATOR-001`.
 Phase 9 — Assistant, translator, AI-assisted editing, image generation adapters: initial Translator feature complete via `TRANSLATOR-001` (ADR-044) and now opened from a Home quick action instead of shell navigation; assistant/editing execution, local engines, streaming/cancel, and automatic document translation remain.
+Phase 10 — Scanner, TTS, browser integration, utilities: scanner page foundation complete via `SCANNER-001` (ADR-045) locally and uncommitted; camera capture, camera permission, QR decoding, OCR, TTS, and browser integration remain.
 
-Status: Translator Home quick-action follow-up committed and pushed in `8c58d07`; 526 tests pass, `flutter analyze` clean, `dart format --output=none --set-exit-if-changed .` clean. Debug APK rebuilt and installed on the USB device; app launched (`MainActivity` resumed), but no screen was viewed or tapped.
+Status: SCANNER-001 complete locally but **uncommitted/unpushed**; 546 tests pass, `flutter analyze` clean, `dart format --output=none --set-exit-if-changed .` clean. No APK rebuild or on-device check for SCANNER-001. Latest pushed commit is `24cde08` (doc/state update); latest feature commit is `8c58d07`.

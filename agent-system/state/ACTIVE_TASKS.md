@@ -1,9 +1,9 @@
 # Active Tasks
 
-None in progress. No task is authorized.
+None in progress. No new task is authorized.
 
-`TRANSLATOR-001` (Translator feature per PRODUCT_REQUIREMENTS, BYOK engine, ADR-044), `THEME-003` (Custom color palettes, ADR-043), and the Android signed-ARGB dynamic-color normalization fix are committed and pushed in `1dc26c6`.
+`SCANNER-001` (Scanner page foundation, ADR-045) is implemented and validated locally (546 tests pass; format/analyze clean) but is **uncommitted/unpushed**. No camera package, permission, capture, QR decoding, or OCR was added.
 
-A follow-up requested by the user is committed and pushed in `8c58d07`: the Translator entry moved from shell navigation to a Home quick action button, with `/translator` as a top-level full-screen route. The debug APK was rebuilt and installed on the USB device; 526 tests pass; analyzer and format clean.
+Pushed history: `24cde08` (doc/state update), `8c58d07` (Translator Home quick-action follow-up), `1dc26c6` (`TRANSLATOR-001`, `THEME-003`, dynamic-color normalization fix), `55dbfd3` (`THEME-002`).
 
-Await explicit user authorization before starting any next task.
+Await explicit user authorization before committing/pushing SCANNER-001 or starting any next task.

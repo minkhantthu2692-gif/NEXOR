@@ -20,6 +20,7 @@ import 'package:universal_document_studio/features/documents/domain/document_sec
 import 'package:universal_document_studio/features/documents/domain/text_run.dart';
 import 'package:universal_document_studio/features/documents/presentation/document_library_page.dart';
 import 'package:universal_document_studio/features/documents/presentation/document_viewer_page.dart';
+import 'package:universal_document_studio/features/scanner/presentation/scanner_page.dart';
 import 'package:universal_document_studio/features/settings/data/key_value_settings_repository.dart';
 import 'package:universal_document_studio/features/translator/data/key_value_custom_translation_prompt_repository.dart';
 import 'package:universal_document_studio/features/translator/data/key_value_translation_history_repository.dart';
@@ -213,6 +214,27 @@ void main() {
       );
       expect(find.text('Appearance'), findsOneWidget);
       expect(find.text('Theme'), findsOneWidget);
+    });
+
+    testWidgets('opens the Scanner page from a deep link', (tester) async {
+      await _setCompactSurface(tester);
+      final repository = FileStoreDocumentRepository(InMemoryFileStore());
+
+      await _pumpApp(
+        tester,
+        documentRepository: repository,
+        initialLocation: 'nexor://scanner',
+      );
+
+      expect(find.byType(AppShell), findsOneWidget);
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        AppDestination.scanner.index,
+      );
+      expect(find.byType(ScannerPage), findsOneWidget);
+      expect(find.text('Document scan'), findsOneWidget);
+      expect(find.text('QR code scan'), findsOneWidget);
+      expect(find.byKey(ScannerPage.unavailableKey), findsOneWidget);
     });
 
     testWidgets('opens a deep-linked Translator page outside the shell', (
